@@ -15,90 +15,152 @@ const playbackStatus = document.getElementById("playbackStatus");
 const resultCount = document.getElementById("resultCount");
 
 let messages = [];
-let filteredMessages = [];
 let currentIndex = -1;
+let playRequest = 0;
+let starting = false;
+const libraryButtons = new Map();
+
+function messageTitle(item) {
+  return item.title || "Encouragement Message";
+}
 
 function publicName(item) {
   return item.anonymous || !item.speaker_name ? "Anonymous" : item.speaker_name;
 }
 
-function setStatus(message) {
-  playerStatus.textContent = message;
+function updatePlayButton(playing) {
+  const title = messages[currentIndex] ? messageTitle(messages[currentIndex]) : "selected message";
+  const verb = playing ? "Pause" : "Play";
+  playButton.textContent = verb;
+  playButton.setAttribute("aria-label", `${verb} ${title}`);
 }
 
 function selectMessage(index, announce = true) {
-  if (!messages[index]) return;
-  currentIndex = index;
   const item = messages[index];
-  currentTitle.textContent = item.title || "Encouragement Message";
+  if (!item || index === currentIndex) return;
+  playRequest++;
+  starting = false;
+  libraryButtons.get(currentIndex)?.setAttribute("aria-pressed", "false");
+  currentIndex = index;
+  libraryButtons.get(index)?.setAttribute("aria-pressed", "true");
+  currentTitle.textContent = messageTitle(item);
   currentSpeaker.textContent = `Shared by ${publicName(item)}`;
   audioPlayer.src = item.processed_audio_url || item.original_audio_url;
   audioPlayer.load();
-  playButton.textContent = "Play";
-  playButton.setAttribute("aria-label", `Play ${item.title || "encouragement message"}`);
-  playbackStatus.textContent = announce ? `Selected: ${item.title || "Encouragement Message"}.` : "Ready to play.";
-  renderLibrary();
+  updatePlayButton(false);
+  playbackStatus.textContent = announce ? `Selected: ${messageTitle(item)}` : "Ready to play.";
+}
+
+function playbackFailed(error, request) {
+  if (request !== playRequest) return;
+  starting = false;
+  updatePlayButton(false);
+  playbackStatus.textContent = error?.name === "NotAllowedError"
+    ? "Playback needs another tap. Select Play to start this message."
+    : "This message could not be played. Try Play again or choose Skip.";
+}
+
+function startPlayback() {
+  if (currentIndex < 0 || starting) return;
+  const request = ++playRequest;
+  starting = true;
+  updatePlayButton(true);
+  audioPlayer.play().then(() => {
+    if (request === playRequest) starting = false;
+  }).catch(error => playbackFailed(error, request));
 }
 
 function togglePlay() {
-  if (currentIndex < 0 && messages.length) selectMessage(0);
-  if (audioPlayer.paused) audioPlayer.play().catch(() => {
-    playbackStatus.textContent = "This message could not be played. Please try again.";
-  });
-  else audioPlayer.pause();
+  if (starting || !audioPlayer.paused) {
+    playRequest++;
+    starting = false;
+    audioPlayer.pause();
+    updatePlayButton(false);
+    playbackStatus.textContent = `Paused: ${currentTitle.textContent}`;
+  } else {
+    startPlayback();
+  }
 }
 
 function move(step) {
-  if (!messages.length) return;
-  const nextIndex = currentIndex < 0 ? 0 : (currentIndex + step + messages.length) % messages.length;
-  selectMessage(nextIndex);
-  audioPlayer.play().catch(() => {});
+  if (messages.length < 2) return;
+  const index = (currentIndex + step + messages.length) % messages.length;
+  selectMessage(index, false);
+  startPlayback();
 }
 
 function renderLibrary() {
   const query = audioSearch.value.trim().toLowerCase();
-  filteredMessages = messages.filter(item =>
-    [item.title, publicName(item)].some(value => (value || "").toLowerCase().includes(query))
-  );
-  audioLibrary.innerHTML = "";
-  resultCount.textContent = `${filteredMessages.length} ${filteredMessages.length === 1 ? "message" : "messages"} found.`;
-  filteredMessages.forEach(item => {
-    const index = messages.indexOf(item);
+  const fragment = document.createDocumentFragment();
+  libraryButtons.clear();
+  messages.forEach((item, index) => {
+    if (![item.title, publicName(item)].some(value => (value || "").toLowerCase().includes(query))) return;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "library-item";
     button.setAttribute("aria-pressed", String(index === currentIndex));
     const title = document.createElement("strong");
-    title.textContent = item.title || "Encouragement Message";
+    title.textContent = messageTitle(item);
     const speaker = document.createElement("span");
     speaker.textContent = `Shared by ${publicName(item)}`;
     button.append(title, speaker);
     button.addEventListener("click", () => {
-      selectMessage(index);
-      document.getElementById("now-playing-heading").focus?.();
+      selectMessage(index, false);
+      startPlayback();
     });
-    audioLibrary.append(button);
+    libraryButtons.set(index, button);
+    fragment.append(button);
   });
+  audioLibrary.replaceChildren(fragment);
+  const count = libraryButtons.size;
+  resultCount.textContent = `${count} ${count === 1 ? "message" : "messages"} found.`;
 }
 
 async function loadPlaylist() {
-  if (!supabaseClient) { setStatus("Playlist is not available right now."); return; }
+  if (!supabaseClient) {
+    playerStatus.textContent = "Playlist is not available right now.";
+    return;
+  }
   const { data, error } = await supabaseClient.from("submissions")
     .select("id,title,speaker_name,anonymous,original_audio_url,processed_audio_url,published_at")
     .eq("status", "published").order("published_at", { ascending: false });
-  if (error) { console.error(error); setStatus("Playlist is not available right now."); return; }
-  messages = data || [];
-  if (!messages.length) { setStatus("There are no published messages yet."); renderLibrary(); return; }
-  setStatus(`${messages.length} published messages available.`);
+  if (error) {
+    console.error(error);
+    playerStatus.textContent = "Playlist is not available right now.";
+    return;
+  }
+  messages = (data || []).filter(item => item.processed_audio_url || item.original_audio_url);
   renderLibrary();
+  if (!messages.length) {
+    playerStatus.textContent = "There are no published messages available to play.";
+    return;
+  }
+  playerStatus.textContent = `${messages.length} published messages available.`;
   selectMessage(0, false);
+  playButton.disabled = false;
+  previousButton.disabled = nextButton.disabled = messages.length < 2;
 }
 
 playButton.addEventListener("click", togglePlay);
 previousButton.addEventListener("click", () => move(-1));
 nextButton.addEventListener("click", () => move(1));
 audioSearch.addEventListener("input", renderLibrary);
-audioPlayer.addEventListener("play", () => { playButton.textContent = "Pause"; playbackStatus.textContent = `Playing: ${currentTitle.textContent}.`; });
-audioPlayer.addEventListener("pause", () => { if (!audioPlayer.ended) { playButton.textContent = "Play"; playbackStatus.textContent = "Paused."; } });
-audioPlayer.addEventListener("ended", () => { playButton.textContent = "Play"; playbackStatus.textContent = "Message complete."; });
+audioPlayer.addEventListener("playing", () => {
+  if (audioPlayer.paused) return;
+  starting = false;
+  updatePlayButton(true);
+  playbackStatus.textContent = `Playing: ${currentTitle.textContent}`;
+});
+audioPlayer.addEventListener("pause", () => {
+  if (starting || !audioPlayer.paused || audioPlayer.ended) return;
+  updatePlayButton(false);
+  playbackStatus.textContent = `Paused: ${currentTitle.textContent}`;
+});
+audioPlayer.addEventListener("ended", () => {
+  updatePlayButton(false);
+  playbackStatus.textContent = `Message complete: ${currentTitle.textContent}`;
+});
+audioPlayer.addEventListener("error", () => {
+  if (audioPlayer.error) playbackFailed(audioPlayer.error, playRequest);
+});
 loadPlaylist();

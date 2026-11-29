@@ -8,7 +8,7 @@
   <link rel="icon" href="assets/seen-through-sound-logo.svg?v=seen-through-sound-logo-20260521" type="image/svg+xml" />
   <link rel="stylesheet" href="styles.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="playlist.js"></script>
+  <script defer src="playlist.js?v=playback-20261129"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
@@ -29,16 +29,17 @@
         <p id="currentTitle">No message selected</p>
         <p id="currentSpeaker" class="tagline"></p>
         <audio id="audioPlayer" preload="metadata"></audio>
-        <div class="player-controls" role="group" aria-label="Audio player controls">
-          <button id="previousButton" type="button" aria-label="Play previous message">Back</button>
-          <button id="playButton" type="button" aria-label="Play selected message">Play</button>
-          <button id="nextButton" type="button" aria-label="Play next message">Forward</button>
+        <div id="playback-controls" tabindex="-1" class="player-controls" role="group" aria-label="Audio player controls">
+          <button id="previousButton" type="button" disabled>Previous</button>
+          <button id="playButton" type="button" disabled>Play</button>
+          <button id="nextButton" type="button" aria-label="Skip to next message" disabled>Skip</button>
         </div>
-        <p id="playbackStatus" class="form-help" aria-live="polite">Choose a message below.</p>
+        <p id="playbackStatus" class="form-help" role="status" aria-live="polite" aria-atomic="true">Choose a message below.</p>
       </section>
     </section>
     <section class="card" aria-labelledby="library-heading">
       <h2 id="library-heading">Search the audio library</h2>
+      <p><a href="#playback-controls">Go to playback controls</a></p>
       <label for="audioSearch">Search by title or speaker</label>
       <input id="audioSearch" type="search" placeholder="Type a name or title" autocomplete="off" />
       <p id="resultCount" class="form-help" aria-live="polite"></p>

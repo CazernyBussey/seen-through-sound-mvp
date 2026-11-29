@@ -14,20 +14,21 @@ function createManagedVoiceInput({Conversation,button,feedback,onRequest,onBefor
  }
  function start(){
   if(busy)return;if(active){abort();feedback('Ready.');return;}
-  if(!Conversation){feedback('Voice connection unavailable. Use the request field in Help and options.');onUnavailable?.();return;}
+  if(!Conversation){feedback('Voice connection unavailable. Select Type a request instead.');onUnavailable?.();return;}
   onBeforeListen?.();const a={done:false,session:null,timer:null};active=a;
   button.textContent='Cancel listening';button.setAttribute('aria-pressed','true');feedback('Connecting microphone…');
-  a.timer=setTimeout(()=>finish(a,'','Microphone could not connect. Select Speak now to retry, or use the request field in Help and options.'),10000);
+  a.timer=setTimeout(()=>finish(a,'','Microphone could not connect. Select Speak now to retry, or select Type a request.'),10000);
   Conversation.startSession({
    agentId:'agent_4101m3yxcvtrexwvrbt19h2kqyfp',connectionType:'websocket',useWakeLock:false,
    workletPaths:{rawAudioProcessor:'/rawAudioProcessor.js',audioConcatProcessor:'/audioConcatProcessor.js'},libsampleratePath:'/libsamplerate.worklet.js',
    onConversationCreated:session=>{a.session=session;session.setVolume({volume:0});if(a.done||active!==a)close(a);},
    onConnect:()=>{if(a.done||active!==a||a.connected)return;a.connected=true;clearTimeout(a.timer);feedback('Listening. Speak your request after the tone.');onListening?.();a.timer=setTimeout(()=>finish(a),10000);},
    onMessage:event=>{if(event.source==='user'&&event.message?.trim())finish(a,event.message.trim());},
-   onError:()=>finish(a,'','Microphone connection failed. Allow microphone access, then select Speak now to retry. The request field in Help and options also works.'),
+   onError:()=>finish(a,'','Microphone connection failed. Allow microphone access, then select Speak now to retry. You can also select Type a request.'),
    onDisconnect:()=>{if(!a.done)finish(a);}
   }).then(session=>{a.session=session;if(a.done||active!==a)close(a);}).catch(()=>finish(a,'','Microphone could not start. Allow microphone access, then select Speak now to retry.'));
  }
  button.addEventListener('click',start);reset();
  return {abort,setBusy(value){busy=value;reset();},isListening:()=>!!active};
 }
+

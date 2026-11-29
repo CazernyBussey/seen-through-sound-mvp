@@ -138,21 +138,53 @@ def current_date():
     from zoneinfo import ZoneInfo
     return dt.datetime.now(ZoneInfo('America/New_York')).date()
 
-def events(items,today=None):
-    today=today or current_date();page=next((x for x in items if x['id']=='wp-80'),None);results=[]
-    if not page:return results
-    chunks=re.split(r'<h[23][^>]*>',page.get('raw',''))
-    for chunk in chunks:
-        if '</h' not in chunk:continue
-        title=clean(re.split(r'</h[23]>',chunk)[0]);body=clean(re.split(r'</h[23]>',chunk)[-1]);m=re.match(r'([A-Za-z]+) (\d{1,2})(?:[–-](\d{1,2}))?, (\d{4})',title)
-        if not m:continue
+def event_dates(markup,title):
+    structured=[]
+    for value in re.findall(r'<time\b[^>]*\bdatetime\s*=\s*["\'](\d{4}-\d{2}-\d{2})[^"\']*["\']',markup,re.I):
         try:
-            start=dt.datetime.strptime(f'{m[1]} {m[2]} {m[4]}','%B %d %Y').date();end=start.replace(day=int(m[3])) if m[3] else start
-        except ValueError:continue
-        if end<today:continue
-        links=re.findall(r'href=["\']([^"\']+)',chunk);url=next((html.unescape(x) for x in links if safe_url(html.unescape(x))),page['url'])
-        results.append(dict(id='event-'+start.isoformat(),title=title,description=body,date=start.isoformat(),url=url,category='event'))
-    return results
+            structured.append(dt.date.fromisoformat(value))
+        except ValueError:
+            continue
+    if structured:
+        return min(structured),max(structured)
+    match=re.search(r'\b([A-Za-z]+)\.?\s+(\d{1,2})(?:\s*[-–—]\s*([A-Za-z]+)?\.?\s*(\d{1,2}))?\s*,?\s+(\d{4})\b',title)
+    if not match:
+        return None
+    month,day,end_month,end_day,year=match.groups()
+    try:
+        start=dt.datetime.strptime(f'{month[:3]} {day} {year}','%b %d %Y').date()
+        end=dt.datetime.strptime(f'{(end_month or month)[:3]} {end_day} {year}','%b %d %Y').date() if end_day else start
+        if end.month<start.month:
+            end=end.replace(year=end.year+1)
+        return start,max(start,end)
+    except ValueError:
+        return None
+
+
+def events(items,today=None):
+    today=today or current_date()
+    page=next((item for item in items if item['id']=='wp-80'),None)
+    if not page:
+        return None
+    results=[]
+    parsed=0
+    chunks=re.split(r'<h[23]\b[^>]*>',page.get('raw',''),flags=re.I)
+    for chunk in chunks[1:]:
+        parts=re.split(r'</h[23]\s*>',chunk,maxsplit=1,flags=re.I)
+        if len(parts)!=2:
+            continue
+        title=clean(parts[0])
+        dates=event_dates(chunk,title)
+        if not dates:
+            continue
+        parsed+=1
+        start,end=dates
+        if end<today:
+            continue
+        links=re.findall(r'href=["\']([^"\']+)',chunk)
+        url=next((html.unescape(value) for value in links if safe_url(html.unescape(value))),page['url'])
+        results.append(dict(id=f'event-{start.isoformat()}-{parsed}',title=title,description=clean(parts[1]),date=start.isoformat(),url=url,category='event'))
+    return sorted(results,key=lambda item:item['date']) if parsed else None
 
 def freshness(s):
     return ('Checked live source '+s['checked'][:10]+'.') if s['live'] else ('Live source is unavailable. These saved results were checked '+s['checked'][:10]+' and may have changed.')
@@ -172,6 +204,9 @@ def rank(items,q):
 
 def resolve(q):
     n=' '+norm(q)+' ';owner='cazerny' in n or 'cfly' in n or 'c fly' in n
+    sponsorship=re.search(r'\b(?:sponsor(?:s|ed|ing|ship|ships)?|sponsorships)\b',n)
+    if sponsorship and (not owner or ' etib ' in n or ' even though ' in n):
+        return next(item for item in REGISTRY if item['id']=='sponsors')
     choices=[]
     for r in REGISTRY:
         if r.get('owner')=='cazerny' and not owner:continue
@@ -244,8 +279,8 @@ def reply(message,session=None):
             return answer('Open the official Seen Through Sound playlist to listen. '+freshness(s),[dict(dest,title=dest['name'])])
         return answer(dest['description'],[dict(dest,title=dest['name'])])
     if re.search(r'\b(events|event|calendar|upcoming)\b',q):
-        s=source('wp');found=events(s['items'])
-        if not s['live']:return answer('I cannot confirm current events while the live source is unavailable. Open the official events page for confirmation.',[dict(r,title=r['name']) for r in REGISTRY if r['id']=='events'])
+        s=source('wp');found=events(s['items']) if s['live'] else None
+        if found is None:return answer('I could not confirm upcoming dates. Open the official ETIB events page for the current schedule.',[dict(r,title=r['name']) for r in REGISTRY if r['id']=='events'])
         return answer(('Upcoming ETIB events. Times and locations may still be to be determined. ' if found else 'No upcoming dated events are listed in the live events page. ')+freshness(s),found or [dict(r,title=r['name']) for r in REGISTRY if r['id']=='events'])
     if re.search(r'\b(blog|article|post|search|find|latest|newest)\b',q):
         s=source('wp');items=[x for x in s['items'] if x['category']=='post'] if re.search(r'\b(blog|article|post)\b',q) else s['items'];found=items[:1] if any(w in q for w in ['latest','newest']) else rank(items,message)
@@ -309,3 +344,4 @@ if __name__=='__main__':
     # Warm caches without delaying the first page or free-tier health checks.
     for key in LOADERS:POOL.submit(source,key)
     ThreadingHTTPServer(('0.0.0.0',int(os.environ.get('PORT','8080'))),Handler).serve_forever()
+

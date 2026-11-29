@@ -283,6 +283,26 @@ def rank(items,q):
         if score:scored.append((score,x))
     return [x for score,x in sorted(scored,key=lambda v:v[0],reverse=True)[:6]]
 
+def find_podcast_episodes(items,query,show):
+    search=norm(query)
+    names={norm(alias) for alias in [show['name'],*show['aliases']]}
+    for name in sorted(names,key=len,reverse=True):
+        search=re.sub(r'\b'+re.escape(name)+r'\b',' ',search)
+    terms=set(search.split())-STOP-{
+        'podcasts','featuring','featured','guest','starring','hosted','by',
+        'do','could','would','which','is','was','where','have','has','listen',
+    }
+    if not terms:
+        return []
+    matches=[]
+    for item in items:
+        title=set(norm(item['title']).split())
+        description=set(norm(item.get('description','')+' '+item.get('text','')).split())
+        if terms <= title|description:
+            matches.append((len(terms & title),item))
+    return [item for _,item in sorted(matches,key=lambda match:match[0],reverse=True)[:6]]
+
+
 def resolve(q):
     n=' '+norm(q)+' ';owner='cazerny' in n or 'cfly' in n or 'c fly' in n
     sponsorship=re.search(r'\b(?:sponsor(?:s|ed|ing|ship|ships)?|sponsorships)\b',n)
@@ -396,7 +416,7 @@ def reply(message,session=None):
         if number:
             found=[item for item in data['items'] if item['number']==int(number[1])]
         else:
-            found=data['items'][:1] if latest else rank(data['items'],message)
+            found=data['items'][:1] if latest else find_podcast_episodes(data['items'],message,named)
         if not found:
             return answer('I could not retrieve a matching episode. Try a guest name or open the official show page. '+freshness(data),[show_card(kind)])
         item=found[0]

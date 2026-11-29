@@ -46,3 +46,24 @@ input { width: 100%; padding: .85rem; border-radius: .65rem; border: 2px solid t
 .record-toggle.is-recording { background: #fecaca; color: #450a0a; }
 .controls { display: flex; justify-content: center; gap: .75rem; flex-wrap: wrap; margin: 1rem 0; }
 @media (max-width: 720px) { .record-toggle { width: 100%; } }
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-top: 1.25rem;
+}
+.hero-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
+  padding: .65rem 1rem;
+  border: 2px solid var(--accent);
+  border-radius: .75rem;
+  color: var(--accent);
+  font-weight: 800;
+  text-decoration: none;
+}
+.hero-actions a:hover { text-decoration: underline; }
+#record-heading { scroll-margin-top: 1rem; }
+#record-heading:focus-visible { outline: .25rem solid var(--focus); outline-offset: .2rem; }

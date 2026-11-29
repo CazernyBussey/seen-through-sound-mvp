@@ -30,6 +30,7 @@ def safe_url(s,media=False):
         if u.scheme!='https' or u.username or u.password or u.port not in (None,443):return False
         hosts=['eventhoughimblind.com','eventhoughimblind.wordpress.com','cazernybussey.github.io','zeno.fm','stream.zeno.fm','open.spotify.com','p.scdn.co','podcasts.apple.com','anchor.fm','podcasters.spotify.com','creators.spotify.com','donorbox.org','form.jotform.com','www.facebook.com','www.instagram.com','youtube.com','www.youtube.com','www.tiktok.com','twitter.com','x.com','www.linkedin.com','www.threads.net','www.threads.com','cazernybussey.substack.com','flickr.com','calendly.com','eventhoughimblind.us22.list-manage.com','cfly-ai.zapier.app','eventhoughimblind.zapier.app','elevenlabs.io','www.imperfektlymade.com','eyeslikemine.org','etib-community-connect-1.onrender.com','eepurl.com','a.co','music.amazon.com','www.iheart.com','wrczpnhesorptjzwdizd.supabase.co']
         if h in hosts:return True
+        if h=='www.eventbrite.com':return bool(re.fullmatch(r'/e/[a-z0-9-]+-tickets-[0-9]+/?',u.path))
         return media and (h.endswith('.spotify.com') or h.endswith('.spotifycdn.com') or h.endswith('.cloudfront.net') or h.endswith('.scdn.co') or h=='d3ctxlq1ktw2nl.cloudfront.net')
     except ValueError:return False
 
@@ -182,8 +183,10 @@ def events(items,today=None):
         if end<today:
             continue
         links=re.findall(r'href=["\']([^"\']+)',chunk)
-        url=next((html.unescape(value) for value in links if safe_url(html.unescape(value))),page['url'])
-        results.append(dict(id=f'event-{start.isoformat()}-{parsed}',title=title,description=clean(parts[1]),date=start.isoformat(),url=url,category='event'))
+        approved_links=[html.unescape(value) for value in links if safe_url(html.unescape(value))]
+        tickets=next((url for url in approved_links if urlparse(url).hostname=='www.eventbrite.com'),None)
+        url=tickets or next(iter(approved_links),page['url'])
+        results.append(dict(id=f'event-{start.isoformat()}-{parsed}',title=title,description=clean(parts[1]),date=start.isoformat(),url=url,category='event',link_label=f'Get tickets for {title}' if tickets else f'Open {title}'))
     return sorted(results,key=lambda item:item['date']) if parsed else None
 
 def freshness(s):
@@ -211,6 +214,7 @@ def resolve(q):
     for r in REGISTRY:
         if r.get('owner')=='cazerny' and not owner:continue
         if r.get('owner')=='etib' and owner and r['category']=='social':continue
+        if r['id']=='etib_booking' and owner and ' etib ' not in n and ' even though ' not in n:continue
         for a in r['aliases']:
             a=norm(a)
             if ' '+a+' ' in n:choices.append((len(a),r));break

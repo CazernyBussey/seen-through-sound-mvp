@@ -655,5 +655,26 @@
     "action_type": "navigation",
     "last_verified": "2026-10-02",
     "verification": "Current ETIB website or linked official public source"
+  },
+  {
+    "id": "etib_booking",
+    "name": "Schedule a conversation with ETIB",
+    "aliases": [
+      "schedule a conversation",
+      "schedule a meeting",
+      "book a meeting",
+      "book a call",
+      "schedule a call",
+      "etib booking",
+      "meet with etib"
+    ],
+    "description": "Choose an available time on ETIB’s public booking page.",
+    "url": "https://calendly.com/eventhoughimblind/30min",
+    "category": "contact",
+    "owner": "etib",
+    "external": true,
+    "action_type": "navigation",
+    "last_verified": "2026-11-29",
+    "verification": "Linked from the official ETIB homepage."
   }
 ]

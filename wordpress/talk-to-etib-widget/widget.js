@@ -35,6 +35,14 @@
   frame.src=appOrigin+'/';
  }if(ready)post('etib:initialize');minimize.focus();}
  function hide(stopAudio=false){post(stopAudio?'etib:stop':'etib:minimize');setExpanded(false);if(stopAudio){panel.hidden=true;if(feedback)feedback.textContent='Ready.';if(pauseButton)pauseButton.hidden=true;if(stopButton)stopButton.hidden=true;}else if(feedback)feedback.textContent='Minimized. Audio can continue.';(previous||launchers[0]).focus();}
+ const skipContent=document.querySelector('a[href="#content"]');
+ if(skipContent){
+  const shortcut=document.createElement('button');
+  shortcut.type='button';shortcut.className='etib-widget-skip';
+  shortcut.textContent='Skip to Talk to ETIB';
+  skipContent.insertAdjacentElement('afterend',shortcut);
+  launchers.push(shortcut);
+ }
  launchers.forEach(b=>{b.setAttribute('aria-controls',panel.id);b.setAttribute('aria-expanded','false');b.addEventListener('click',e=>{e.preventDefault();open();});});
  minimize.addEventListener('click',()=>hide());close.addEventListener('click',()=>hide(true));
  panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();hide();}});

@@ -115,7 +115,85 @@ def load_seen():
         media=next((u for u in [x.get('processed_audio_url'),x.get('original_audio_url')] if u and safe_url(u,True)),'')
         items.append(dict(id='seen-'+str(x['id']),title=x.get('title') or 'Encouragement message',description='Shared by '+('Anonymous' if x.get('anonymous') else x.get('speaker_name') or 'Anonymous'),text='',url='https://cazernybussey.github.io/seen-through-sound-mvp/playlist.html',media=media if safe_url(media,True) else '',date=x.get('published_at') or '',category='seen',preview=False))
     return items
-LOADERS={'directory':lambda:directory.load(fetch,clean),'wp':load_wp,'experience':load_experience,'radio_podcast':load_radio_podcast,'seen':load_seen}
+
+HISTORY_PAGE='https://eventhoughimblind.com/blind-history-revealed/'
+PODCAST_PLATFORMS={
+    'experience': {
+        'Spotify': EXPERIENCE_SPOTIFY,
+        'YouTube': 'https://youtube.com/playlist?list=PLq11DKhUJUuaDFPjBjNZSu5e96Dx2hRu7',
+        'Apple Podcasts': 'https://podcasts.apple.com/us/podcast/even-though-im-blind-experience/id1812246570',
+        'Amazon Music': 'https://music.amazon.com/podcasts/ac233a0f-8746-4f8f-b94d-254165743762/even-though-i%E2%80%99m-blind-experience',
+        'iHeartRadio': 'https://www.iheart.com/podcast/269-even-though-im-blind-exper-274022474/',
+    },
+    'radio_podcast': {
+        'Spotify': SPOTIFY,
+        'YouTube': 'https://youtube.com/playlist?list=PLGg6X4j2zFkk',
+    },
+    'blind_history': {
+        'Spotify': 'https://open.spotify.com/show/4Glh4oWGlPMgWTapBb4y6m',
+        'YouTube': 'https://youtube.com/playlist?list=PLJfgOe_w2I9c',
+    },
+}
+
+
+def page_links(markup):
+    return [html.unescape(link) for link in re.findall(r'<a\b[^>]*\bhref\s*=\s*["\x27]([^"\x27]+)',markup,re.I)]
+
+
+def history_episodes(pages):
+    by_url={item['url'].rstrip('/'):item for item in pages}
+    index=by_url.get(HISTORY_PAGE.rstrip('/'))
+    if not index:
+        return []
+    episodes=[]
+    for match in re.finditer(r'<h[23]\b[^>]*>(.*?)</h[23]>(.*?)(?=<h[23]\b|\Z)',index.get('raw',''),re.I|re.S):
+        title=clean(match[1])
+        number=re.match(r'Episode\s+(\d+)\b',title,re.I)
+        if not number:
+            continue
+        post=next((by_url[link.rstrip('/')] for link in page_links(match[2]) if link.rstrip('/') in by_url and link.rstrip('/')!=HISTORY_PAGE.rstrip('/')),None)
+        if not post:
+            continue
+        links=page_links(post.get('raw',''))
+        spotify=next((link for link in links if safe_url(link) and urlparse(link).hostname=='open.spotify.com' and urlparse(link).path.startswith('/episode/')),'')
+        video=next((link for link in links if safe_url(link) and urlparse(link).hostname in ('youtube.com','www.youtube.com','youtu.be') and (urlparse(link).path=='/watch' or urlparse(link).hostname=='youtu.be')),'')
+        episodes.append(dict(id='blind_history-'+number[1],title=title,description=post.get('description',''),text=post.get('text',''),date=post.get('date',''),url=post['url'],spotify_url=spotify,video_url=video,category='blind_history',number=int(number[1])))
+    return sorted(episodes,key=lambda item:item['number'],reverse=True)
+
+
+def load_blind_history():
+    wp=source('wp')
+    if not wp['live']:
+        raise ValueError('Blind History Revealed index could not be refreshed')
+    episodes=history_episodes(wp['items'])
+    if not episodes:
+        raise ValueError('No published Blind History Revealed episodes found')
+    return episodes
+
+
+def show_card(kind,choose=False):
+    record=next(item for item in REGISTRY if item['id']==kind)
+    card=dict(record,title=record['name'],platforms=[dict(label=label,url=url) for label,url in PODCAST_PLATFORMS[kind].items()])
+    if choose:
+        card['choice_request']='Play the latest episode of '+record['name']
+        card['choice_label']='Play the latest from '+record['name']
+    return card
+
+
+def episode_card(kind,item):
+    platforms=dict(PODCAST_PLATFORMS[kind])
+    spotify=item.get('spotify_url')
+    if spotify and safe_url(spotify) and urlparse(spotify).path.startswith('/episode/'):
+        platforms['Spotify']=spotify
+    if item.get('video_url'):
+        platforms['YouTube']=item['video_url']
+    return dict(item,show_name=show_card(kind)['title'],platforms=[
+        dict(label=label if url!=PODCAST_PLATFORMS[kind][label] else label+' show page',url=url)
+        for label,url in platforms.items()
+    ])
+
+
+LOADERS={'blind_history':load_blind_history,'directory':lambda:directory.load(fetch,clean),'wp':load_wp,'experience':load_experience,'radio_podcast':load_radio_podcast,'seen':load_seen}
 
 def source(key):
     with LOCK:
@@ -221,7 +299,7 @@ def resolve(q):
     return max(choices,key=lambda x:x[0])[1] if choices else None
 
 def reply(message,session=None):
-    message=re.sub(r'\bpod\s+cast\b','podcast',message,flags=re.I);q=norm(message);session=session or {};out={'text':'','results':[],'action':None,'session':{k:v for k,v in session.items() if k in ['podcast','last_id','playing_id']}}
+    message=re.sub(r'\bpod\s+cast\b','podcast',message,flags=re.I);q=norm(message);session=session or {};out={'text':'','results':[],'action':None,'session':{k:v for k,v in session.items() if k in ['podcast','podcast_choice','last_id','playing_id']}}
     def answer(text,items=[],action=None):
         out.update(text=text,results=cards(items),action=action);return out
     if re.fullmatch(r'(hello|hi|hey|greeting|good morning|good afternoon|good evening)( etib)?',q):return answer('Welcome to Talk to ETIB. Say Play ETIB Radio, Play the latest Experience episode, Show upcoming events, or Take me to ETIB Facebook. Select Speak a request for each new voice command.')
@@ -235,13 +313,57 @@ def reply(message,session=None):
     navigation=bool(re.search(r'\b(take me|go to|open|navigate|bring me)\b',q))
     play=bool(re.search(r'\b(play|listen|start playing)\b',q))
     dest=resolve(message)
+    kind=dest['id'] if dest and dest['id'] in PODCAST_PLATFORMS else None
+    previous_choice=out['session'].pop('podcast_choice',None)
+    if previous_choice and kind and norm(message) in {norm(alias) for alias in dest['aliases']}:
+        return reply(('Play ' if previous_choice=='play' else 'Show ')+'the latest episode of '+dest['name'],out['session'])
+    latest_request=bool(re.search(r'\b(latest|newest|recent|current)\b',q))
+    podcast_request=bool(re.search(r'\b(episodes?|podcasts?)\b',q))
+    watch=bool(re.search(r'\b(watch|youtube|you tube)\b',q))
+    if kind and watch:
+        item=source(kind)['items'][:1] if latest_request else []
+        video=item[0].get('video_url') if item else None
+        url=video or PODCAST_PLATFORMS[kind]['YouTube']
+        label='Watch '+item[0]['title']+' on YouTube' if video else 'Open '+dest['name']+' on YouTube'
+        return answer(label+'.',[dict(id=kind+'-video',title=label,url=url,link_label=label)])
+    if kind:
+        platform=next(((label,url) for label,url in PODCAST_PLATFORMS[kind].items() if re.search(r'\b'+re.escape(norm(label))+r'\b',q)),None)
+        if platform:
+            label,url=platform
+            if label=='Spotify' and latest_request:
+                latest_items=source(kind)['items'][:1]
+                if latest_items and urlparse(latest_items[0].get('spotify_url') or '').path.startswith('/episode/'):
+                    url=latest_items[0]['spotify_url']
+                    label='Spotify episode'
+            title=dest['name']+' on '+label
+            return answer(title+'.',[dict(title=title,url=url,link_label='Open '+title)])
+    if not kind and podcast_request and latest_request and play:
+        out['session']['podcast_choice']='play'
+        return answer('Which show would you like to play?', [show_card(key,True) for key in PODCAST_PLATFORMS])
+    if not kind and latest_request and re.search(r'\b(episodes|podcasts)\b',q) and not play:
+        results=[]
+        summary=[]
+        for key,data in zip(PODCAST_PLATFORMS,POOL.map(source,PODCAST_PLATFORMS)):
+            if data['live'] and data['items']:
+                card=episode_card(key,data['items'][0])
+                results.append(card)
+                summary.append(card['show_name']+': '+card['title'])
+            else:
+                card=show_card(key)
+                results.append(card)
+                summary.append(card['title']+': latest episode could not be confirmed')
+        return answer('Latest episodes. '+'; '.join(summary)+'.',results)
+    if not kind and not latest_request and re.fullmatch(r'(?:(?:show|list|find|open|tell) (?:me )?(?:about )?)?(?:the )?(?:etib |even though i m blind )?(?:podcast|podcasts|podcast shows)(?: please)?',q):
+        return answer('Explore the ETIB shows: Even Though I’m Blind Experience, ETIB Radio Podcast, and Blind History Revealed.',[show_card(key) for key in PODCAST_PLATFORMS])
+    if kind and not play and not navigation and norm(message) in {norm(alias) for alias in dest['aliases']}:
+        return answer(dest['description'],[show_card(kind)])
     if play and re.fullmatch(r'(please )?(play|listen to|start) (it|that)( please)?',q):
         if out['session'].get('playing_id')=='radio' or out['session'].get('last_id')=='radio':dest=next(r for r in REGISTRY if r['id']=='radio')
     if navigation and re.search(r'\b(their|its|that|this) (page|website|link)\b',q):
         ident=out['session'].get('last_id')
         pool=list(REGISTRY)
         if ident and ident not in [r['id'] for r in pool]:
-            for key in ['wp','experience','radio_podcast','seen','directory']:
+            for key in ['wp','experience','radio_podcast','blind_history','seen','directory']:
                 if isinstance(ident,str) and ident.startswith(key+'-'):pool+=source(key)['items']
         dest=next((x for x in pool if x['id']==ident),None)
     # Directory names take precedence over generic words such as radio or podcast.
@@ -260,21 +382,36 @@ def reply(message,session=None):
     if dest and dest['id']=='radio' and (play or 'radio' in q) and 'podcast' not in q:
         out['session'].update(last_id='radio',playing_id='radio');item=dict(dest,title=dest['name'],media=dest['media'],preview=False)
         return answer('ETIB Radio is ready. If your browser needs permission, activate Play selected audio.',[item],{'type':'play','item':cards([item])[0]} if play else None)
-    episode=bool(re.search(r'\b(episode|podcast)\b',q)) or bool(play and dest and dest['id'] in ['experience','radio_podcast'])
-    if episode:
-        kind='radio_podcast' if ('radio' in q or dest and dest['id']=='radio_podcast') else 'experience' if 'experience' in q else out['session'].get('podcast')
-        if play and not kind and re.fullmatch(r'(please )?play (the )?(latest |newest |full )?episode',q):kind='radio_podcast'
+    if podcast_request or kind and (play or latest_request):
         if not kind:
-            return answer('Which podcast: ETIB Radio Podcast or ETIB Experience?',[dict(r,title=r['name']) for r in REGISTRY if r['id'] in ['experience','radio_podcast']])
-        out['session']['podcast']=kind;s=source(kind)
-        latest=any(w in q for w in ['latest','newest','recent','current']) or re.fullmatch(r'(play )?(radio podcast|etib radio podcast|experience|etib experience)',q) or not re.sub(r'\b(please|play|listen|to|the|a|start|playing|etib|even|though|i|m|im|blind|radio|experience|podcast|episode|full|preview|snippet)\b',' ',q).strip()
-        found=s['items'][:1] if latest else rank(s['items'],message)
-        if not found:return answer('I could not retrieve a matching episode. Try a guest name or open the official podcast page. '+freshness(s),[dict(r,title=r['name']) for r in REGISTRY if r['id']==kind])
-        item=found[0];out['session']['last_id']=item['id']
-        if play:out['session']['playing_id']=item['id']
-        txt=('Latest available episode: ' if latest and s['live'] else 'Episode found: ')+item['title']+'. '+freshness(s)
-        if item.get('preview'):txt+=' The Spotify preview is ready. Use the full episode link to continue listening on Spotify.'
-        return answer(txt,found,{'type':'spotify' if item.get('preview') else 'play','item':cards([item])[0]} if play and (item.get('media') or item.get('preview')) else None)
+            if latest_request or out['session'].get('podcast') not in PODCAST_PLATFORMS:
+                out['session']['podcast_choice']='play' if play else 'show'
+                return answer('Which show: Even Though I’m Blind Experience, ETIB Radio Podcast, or Blind History Revealed?',[show_card(key,play) for key in PODCAST_PLATFORMS])
+            kind=out['session']['podcast']
+        out['session']['podcast']=kind
+        data=source(kind)
+        named=next(item for item in REGISTRY if item['id']==kind)
+        latest=latest_request or q.removeprefix('play ') in {norm(alias) for alias in named['aliases']}
+        number=re.search(r'\bepisode\s+(\d+)\b',q) if kind=='blind_history' and not latest else None
+        if number:
+            found=[item for item in data['items'] if item['number']==int(number[1])]
+        else:
+            found=data['items'][:1] if latest else rank(data['items'],message)
+        if not found:
+            return answer('I could not retrieve a matching episode. Try a guest name or open the official show page. '+freshness(data),[show_card(kind)])
+        item=found[0]
+        out['session']['last_id']=item['id']
+        action=None
+        if play and item.get('media'):
+            out['session']['playing_id']=item['id']
+            action={'type':'spotify' if item.get('preview') else 'play','item':cards([item])[0]}
+        if play and kind=='blind_history' and item.get('spotify_url'):
+            out['session']['playing_id']=item['id']
+            action={'type':'spotify','item':dict(cards([item])[0],url=item['spotify_url'])}
+        txt=('Latest available episode: ' if latest and data['live'] else 'Episode found: ')+item['title']+'. '+freshness(data)
+        if item.get('preview'):
+            txt+=' The Spotify preview is ready. Use the full episode link to continue listening on Spotify.'
+        return answer(txt,[episode_card(kind,entry) for entry in found],action)
     if dest and dest['id']=='seen':
         if play or not re.search(r'\b(show|find|search|what|about|describe|tell)\b',q):
             s=source('seen');found=[x for x in s['items'] if x.get('media') and safe_url(x['media'],True)]

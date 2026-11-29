@@ -676,5 +676,21 @@
     "action_type": "navigation",
     "last_verified": "2026-11-29",
     "verification": "Linked from the official ETIB homepage."
+  },
+  {
+    "id": "blind_history",
+    "name": "Blind History Revealed",
+    "aliases": [
+      "blind history revealed",
+      "blind history"
+    ],
+    "description": "Explore blind and visually impaired history with Be-Asia Gray.",
+    "url": "https://eventhoughimblind.com/blind-history-revealed/",
+    "category": "podcast",
+    "owner": "etib",
+    "external": false,
+    "action_type": "navigation",
+    "last_verified": "2026-11-29",
+    "verification": "Official ETIB series page and public episode index."
   }
 ]

@@ -9,3 +9,6 @@
 .etib-widget-panel.etib-widget-minimized{width:1px;height:1px;left:-9999px;right:auto;bottom:0;border:0;overflow:hidden;pointer-events:none}
 body.etib-widget-enabled{padding-bottom:160px!important}
 @media(max-width:600px){.etib-widget-panel{left:8px;right:8px;width:calc(100vw - 16px);bottom:calc(128px + env(safe-area-inset-bottom,0px));height:calc(100dvh - 170px)}.etib-site-widget{padding:10px 12px}.etib-site-widget-bottom [data-etib-feedback]{flex-basis:100%;font-size:14px}.etib-site-widget button{padding:10px 14px!important}.etib-site-widget-top button{width:100%}}
+
+.etib-widget-startup{padding:1rem;color:#fff}.etib-widget-startup a{color:#b6d9ff}.etib-widget-startup a:focus-visible{outline:3px solid #f5c94a;outline-offset:4px}
+

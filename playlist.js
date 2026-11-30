@@ -66,7 +66,6 @@ function prepareAccessibleAudio() {
   try {
     if (navigator.audioSession) navigator.audioSession.type = "ambient";
   } catch { /* Audio Session API is optional. */ }
-  try { audioPlayer.volume = 0.65; } catch { /* Some mobile browsers control volume at system level. */ }
 }
 
 function startPlayback() {

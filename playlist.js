@@ -60,17 +60,8 @@ function playbackFailed(error, request) {
     : "This message could not be played. Try Play again or choose Skip.";
 }
 
-// Request mixable media rather than exclusive playback on supporting browsers.
-// VoiceOver ducking is still controlled by the operating system.
-function prepareAccessibleAudio() {
-  try {
-    if (navigator.audioSession) navigator.audioSession.type = "ambient";
-  } catch { /* Audio Session API is optional. */ }
-}
-
 function startPlayback() {
   if (currentIndex < 0 || starting) return;
-  prepareAccessibleAudio();
   const request = ++playRequest;
   starting = true;
   updatePlayButton(true);

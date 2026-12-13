@@ -459,7 +459,11 @@ class Handler(BaseHTTPRequestHandler):
     def send(self,status,body,kind='application/json; charset=utf-8'):
         self.send_response(status);self.send_header('Content-Type',kind);
         if self.path=='/api/registry':self.send_header('Access-Control-Allow-Origin','*')
-        self.send_header('Cache-Control','no-store' if '/api/' in self.path else 'no-cache');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Permissions-Policy','camera=(), geolocation=(), microphone=(self)');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' https://eventhoughimblind.com https://eventhoughimblind.wordpress.com; media-src https:; connect-src 'self' wss://api.elevenlabs.io; frame-src 'self' https://open.spotify.com; frame-ancestors 'self' https://eventhoughimblind.com https://eventhoughimblind.wordpress.com; base-uri 'none'; form-action 'self'; object-src 'none'");self.end_headers();self.wfile.write(body)
+        cache='no-store' if self.path.startswith('/api/') else 'no-cache'
+        if self.path in ('/speech-sdk.js?v=widget13','/managed-voice.js?v=widget13','/voice.js?v=widget13','/style.css?v=widget13'):
+            cache='public, max-age=3600'
+        self.send_header('Cache-Control',cache)
+        self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Permissions-Policy','camera=(), geolocation=(), microphone=(self)');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' https://eventhoughimblind.com https://eventhoughimblind.wordpress.com; media-src https:; connect-src 'self' wss://api.elevenlabs.io; frame-src 'self' https://open.spotify.com; frame-ancestors 'self' https://eventhoughimblind.com https://eventhoughimblind.wordpress.com; base-uri 'none'; form-action 'self'; object-src 'none'");self.end_headers();self.wfile.write(body)
     def do_GET(self):
         path=urlparse(self.path).path
         if path=='/api/health':return self.send(200,json.dumps({'ok':True,'name':'Talk to ETIB','provider':'rules-and-public-sources','speech_provider':'ElevenLabs','speech_uses_connected_account':True}).encode())
@@ -505,4 +509,3 @@ if __name__=='__main__':
     # Warm caches without delaying the first page or free-tier health checks.
     for key in LOADERS:POOL.submit(source,key)
     ThreadingHTTPServer(('0.0.0.0',int(os.environ.get('PORT','8080'))),Handler).serve_forever()
-

@@ -20,21 +20,64 @@
   const chatLink=document.querySelector('main a[href="https://eventhoughimblind.zapier.app/"]');
   if(chatLink){fallback.href=chatLink.href;fallback.textContent='Open the text chat now';}
  }
- startup.append(startupStatus,fallback);
+ const form=document.createElement('form');
+ const label=document.createElement('label');label.textContent='Type or dictate a request';label.htmlFor='etib-start-text';
+ const input=document.createElement('input');input.id=label.htmlFor;input.maxLength=1000;input.autocomplete='off';input.required=true;
+ const submit=document.createElement('button');submit.type='submit';submit.textContent='Send request';submit.disabled=true;
+ const useVoice=document.createElement('button');useVoice.type='button';useVoice.textContent='Go to voice controls';useVoice.hidden=true;
+ form.append(label,input,submit,useVoice);
+ startup.append(startupStatus,form,fallback);
  bar.append(heading,minimize,close);panel.append(bar,startup,frame);document.body.append(panel);
  let loaded=false,ready=false,expanded=false,previous=null,playing=false,startupTimer;
  const dock=document.querySelector('[data-etib-bottom]');
  const feedback=dock?.querySelector('[data-etib-feedback]');
  const pauseButton=dock?.querySelector('[data-etib-pause]');const stopButton=dock?.querySelector('[data-etib-stop]');
  function post(type,more={}){if(loaded)frame.contentWindow.postMessage({type,...more},appOrigin);}
- function setExpanded(value){expanded=value;panel.classList.toggle('etib-widget-minimized',!value);frame.tabIndex=value&&ready?0:-1;frame.setAttribute('aria-hidden',String(!value||!ready));frame.hidden=!ready;startup.hidden=!value||ready;bar.hidden=!value;panel.setAttribute('role',value?'dialog':'presentation');for(const b of launchers)b.setAttribute('aria-expanded',String(value));}
- function open(){previous=document.activeElement;panel.hidden=false;setExpanded(true);if(!loaded){
+ function setExpanded(value){
+  expanded=value;
+  const showPlayer=ready&&!drafting;
+  panel.classList.toggle('etib-widget-minimized',!value);frame.tabIndex=value&&showPlayer?0:-1;frame.setAttribute('aria-hidden',String(!value||!showPlayer));frame.hidden=!showPlayer;startup.hidden=!value||showPlayer;bar.hidden=!value;panel.setAttribute('role',value?'dialog':'presentation');for(const b of launchers)b.setAttribute('aria-expanded',String(value));}
+ let drafting=false,canSend=false;
+ function prepare(){
+  if(loaded)return;
   loaded=true;
-  startupStatus.textContent='Talk to ETIB is loading. You can use the ETIB AI Chat page while you wait.';
-  startupTimer=setTimeout(()=>{if(!ready)startupStatus.textContent='Talk to ETIB is taking longer than usual. The ETIB AI Chat link is available now.';},8000);
+  frame.referrerPolicy='no-referrer';
   frame.src=appOrigin+'/';
- }if(ready)post('etib:initialize');minimize.focus();}
- function hide(stopAudio=false){post(stopAudio?'etib:stop':'etib:minimize');setExpanded(false);if(stopAudio){panel.hidden=true;if(feedback)feedback.textContent='Ready.';if(pauseButton)pauseButton.hidden=true;if(stopButton)stopButton.hidden=true;}else if(feedback)feedback.textContent='Minimized. Audio can continue.';(previous||launchers[0]).focus();}
+ }
+ function warm(){
+  if(document.visibilityState!=='visible'||navigator.connection?.saveData)return;
+  prepare();
+ }
+ function schedule(){
+  if(window.requestIdleCallback)window.requestIdleCallback(warm,{timeout:1800});
+  else setTimeout(warm,350);
+ }
+ if(document.readyState==='complete')schedule();
+ else window.addEventListener('load',schedule,{once:true});
+ document.addEventListener('visibilitychange',()=>{if(!loaded&&document.visibilityState==='visible')schedule()});
+ function open(){
+  previous=document.activeElement;panel.hidden=false;setExpanded(true);
+  prepare();
+  clearTimeout(startupTimer);
+  if(!ready){
+   startupStatus.textContent='Voice controls are loading. You can type now and send when ready.';
+   startupTimer=setTimeout(()=>{if(!ready)startupStatus.textContent='Still loading. You can keep typing or use the ETIB AI Chat page.';},8000);
+  }else if(!drafting)post('etib:initialize');
+  minimize.focus();
+ }
+ function enterPlayer(message){
+  drafting=false;input.value='';setExpanded(true);minimize.focus();
+  post('etib:initialize');
+  if(message)post('etib:typed',{message});
+ }
+ form.addEventListener('submit',e=>{
+  e.preventDefault();
+  if(!ready||!expanded||!drafting||!canSend)return;
+  const message=input.value.trim();
+  if(message)enterPlayer(message);else input.focus();
+ });
+ useVoice.addEventListener('click',()=>enterPlayer());
+ function hide(stopAudio=false){if(stopAudio){input.value='';drafting=false;}post(stopAudio?'etib:stop':'etib:minimize');setExpanded(false);if(stopAudio){panel.hidden=true;if(feedback)feedback.textContent='Ready.';if(pauseButton)pauseButton.hidden=true;if(stopButton)stopButton.hidden=true;}else if(feedback)feedback.textContent='Minimized. Audio can continue.';(previous||launchers[0]).focus();}
  const skipContent=document.querySelector('a[href="#content"]');
  if(skipContent){
   const shortcut=document.createElement('button');
@@ -53,9 +96,15 @@
   if(e.data?.type==='etib:ready'){
    clearTimeout(startupTimer);
    ready=true;
+   canSend=e.data.typed===true;
+   drafting=Boolean(input.value)||(expanded&&document.activeElement===input);
+   if(drafting){
+    submit.disabled=!canSend;useVoice.hidden=false;
+    startupStatus.textContent=canSend?'Ready. Send your request or go to voice controls.':'Copy your text and open the voice controls to type your request.';
+   }
    const usingFallback=document.activeElement===fallback;
    setExpanded(expanded);
-   if(expanded){
+   if(expanded&&!drafting){
     if(usingFallback)minimize.focus();
     post('etib:initialize');
    }
@@ -71,5 +120,3 @@
   }
  });
 })();
-
-

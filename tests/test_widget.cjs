@@ -6,7 +6,7 @@ class Element{
 const messages=[],a=new Element('button'),b=new Element('button'),dock=new Element('div'),feedback=new Element('p'),pause=new Element('button'),stop=new Element('button');dock.lookup={'[data-etib-feedback]':feedback,'[data-etib-pause]':pause,'[data-etib-stop]':stop};pause.hidden=stop.hidden=true;
 const body=new Element('body'),elements=[];const document={currentScript:{src:'https://talk-to-etib.onrender.com/launcher.js',dataset:{}},body,activeElement:a,querySelectorAll:()=>[a,b],querySelector:s=>s==='[data-etib-bottom]'?dock:null,createElement:tag=>{const e=new Element(tag);elements.push(e);return e}};
 const events={},window={addEventListener(k,f){events[k]=f}},location={assign(){throw Error('Unexpected navigation')}};
-vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../launcher.js'),'utf8'),{document,window,URL,location,fetch:()=>{throw Error('Unexpected fetch')}});
+vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../launcher.js'),'utf8'),{document,window,URL,location,setTimeout,clearTimeout,fetch:()=>{throw Error('Unexpected fetch')}});
 (async()=>{
  const frame=elements.find(e=>e.tag==='iframe'),panel=body.children[0],bar=panel.children[0],minimize=bar.children[1],close=bar.children[2];
  assert.equal(elements.filter(e=>e.tag==='iframe').length,1);assert.equal(frame.src,undefined,'App is lazy loaded');

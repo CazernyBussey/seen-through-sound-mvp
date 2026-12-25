@@ -379,10 +379,89 @@ def organization_answer(q):
                 return info(item['description'],ident)
     return None
 
+# Follow-up destinations are resolved again from public, trusted data. Never navigate
+# to a URL supplied by the browser merely because it appears in its session.
+def followup_records(refs):
+    if not isinstance(refs,list) or not refs:return []
+    extra=[
+        dict(id='coverage',title='Media and Event Coverage',url='https://eventhoughimblind.com/media-and-event-coverage/'),
+        dict(id='seen-record',title='Record an encouragement message',url='https://cazernybussey.github.io/seen-through-sound-mvp/index.html'),
+        dict(id='privacy',title='ETIB Privacy Policy',url='https://eventhoughimblind.com/privacy-policy/'),
+    ]
+    pool=[dict(x,title=x.get('title') or x.get('name')) for x in REGISTRY]+extra
+    for key in ('wp','directory','experience','radio_podcast','blind_history','seen'):
+        data=CACHE.get(key) or SNAPSHOT.get(key,{})
+        pool.extend(data.get('items',[]))
+    # Public event cards are constructed from the same fetched official calendar.
+    wp=CACHE.get('wp') or SNAPSHOT.get('wp',{})
+    if wp.get('live'):
+        pool.extend(events(wp.get('items',[])) or [])
+    out=[]
+    for ref in refs[:12]:
+        if not isinstance(ref,dict):continue
+        ident,url=ref.get('id'),ref.get('url')
+        if not isinstance(ident,str) or len(ident)>128 or not isinstance(url,str) or len(url)>1200 or not safe_url(url):continue
+        item=next((x for x in pool if x.get('id')==ident and x.get('url')==url),None)
+        if item and not any(x.get('id')==ident and x.get('url')==url for x in out):
+            out.append(item)
+    return out
+def followup_more(item):
+    details={
+      'directory':'Community Connect has public profiles for organizations and businesses, including descriptions, services and website links where available. Ask for a particular organization, type of service, or location, then open its listed profile.',
+      'radio':'ETIB Radio highlights music by blind and visually impaired artists and independent talent. Ask “Play ETIB Radio” to start the station, or use its official page.',
+      'radio_podcast':'The ETIB Radio Podcast features artists, music, creativity and real conversations hosted by Ariana Dewberry with Cazerny Bussey. Ask for the latest episode or a guest by name.',
+      'experience':'The Experience features interviews and lived-experience stories from blind and visually impaired people. Ask for the latest episode or a particular guest.',
+      'blind_history':'Blind History Revealed explores the people, inventions and moments that shaped blind and visually impaired history. Ask for an episode or visit the official show page.',
+      'seen':'Seen Through Sound shares uplifting audio messages. Ask to play messages or ask how to record a message of encouragement yourself.',
+      'about':'ETIB serves blind and visually impaired individuals and welcomes families, caregivers, creators, students, partners and allies. Explore the About page to learn more about its mission and leadership.',
+      'join':'You can connect with ETIB, sign up for updates, or discuss a partnership through the official Join ETIB page.',
+      'sponsors':'ETIB welcomes mission-aligned partners. The official sponsors page explains ways to connect and support the organization.',
+      'coverage':'ETIB covers events through interviews, photography, video and written recaps. Contact the organization with the event date, location, goals and budget to discuss availability.',
+      'seen-record':'The official recording page lets you submit an encouragement message for consideration. You can review its instructions before recording or sharing anything.',
+    }
+    text=details.get(item.get('id')) or item.get('description') or item.get('text','')[:550]
+    return text or 'I have a verified link for '+(item.get('title') or item.get('name') or 'that result')+'. Open its official page to learn more.'
+
 def reply(message,session=None):
     message=re.sub(r'\bpod\s+cast\b','podcast',message,flags=re.I);q=norm(message);session=session or {};out={'text':'','results':[],'action':None,'session':{k:v for k,v in session.items() if k in ['podcast','podcast_choice','last_id','playing_id']}}
-    def answer(text,items=[],action=None):
+    prior=followup_records(session.get('followup_refs',[]))
+    recent=[dict(id=x['id'],url=x['url']) for x in prior]
+    pending=session.get('followup_action') if session.get('followup_action') in ('open','more') else None
+    def answer(text,items=[],action=None,remember=True,pending_action=None):
+        refs=[]
+        for item in items[:12]:
+            ident,url=item.get('id'),item.get('url')
+            if isinstance(ident,str) and isinstance(url,str) and safe_url(url):
+                ref=dict(id=ident,url=url)
+                if ref not in refs:refs.append(ref)
+        if text.startswith(('Talk to ETIB answers questions','I could not verify an answer')):refs=[]
+        if refs:out['session']['followup_refs']=refs
+        elif not remember or (action and action.get('type') in ('pause','resume','stop','identify')):out['session']['followup_refs']=recent
+        else:out['session'].pop('followup_refs',None)
+        if pending_action:out['session']['followup_action']=pending_action
         out.update(text=text,results=cards(items),action=action);return out
+    open_follow=bool(re.fullmatch(r'(?:please )?(?:(?:take|bring) me (?:there|to (?:that|this|its|their) (?:page|website|site|link))|go there|go to (?:it|that|that page|that website)|open (?:it|that|that page|the page|that link|its website|their website|the result)|visit (?:it|that page|that website)|show me (?:the|that) (?:page|website))(?: please)?',q))
+    more_follow=bool(re.fullmatch(r'(?:please )?(?:tell me more(?: about (?:it|that|them|this))?|more (?:information|details)(?: please)?|what else(?: can you tell me)?|explain (?:it|that) further)(?: please)?',q))
+    ordinal=re.fullmatch(r'(?:(open|visit|show|tell me about) )?(?:the )?(first|second|third|fourth|fifth|sixth|1st|2nd|3rd|4th|5th|6th|one|two|three|four|five|six|[1-6])(?: (?:one|result|option))?(?: please)?',q)
+    if open_follow or more_follow or ordinal:
+        mode='open' if open_follow else 'more' if more_follow else (('open' if ordinal[1] in ('open','visit') else 'more') if ordinal[1] else pending or 'more')
+        if not prior:
+            return answer('I don’t have a current verified result yet. Ask about an ETIB program, resource or organization first.')
+        if ordinal:
+            numbers={'first':1,'second':2,'third':3,'fourth':4,'fifth':5,'sixth':6,'1st':1,'2nd':2,'3rd':3,'4th':4,'5th':5,'6th':6,'one':1,'two':2,'three':3,'four':4,'five':5,'six':6}
+            i=numbers.get(ordinal[2],int(ordinal[2]) if ordinal[2].isdigit() else 0)-1
+            if not 0<=i<len(prior):
+                return answer('That option is not available. Choose one of the listed results.',prior,pending_action=mode)
+            item=prior[i]
+        elif len(prior)>1:
+            labels='; '.join(str(i+1)+'. '+str(item.get('title') or item.get('name') or 'Result') for i,item in enumerate(prior[:6]))
+            return answer('Which result do you mean? Say its number or select its link. '+labels,prior[:6],pending_action=mode)
+        else:item=prior[0]
+        title=item.get('title') or item.get('name') or 'the requested page'
+        if mode=='open':
+            return answer('Opening '+title+'.',[item],{'type':'navigate','url':item['url']})
+        return answer(followup_more(item),[item])
+
     if re.fullmatch(r'(hello|hi|hey|greeting|good morning|good afternoon|good evening)( etib)?',q):return answer('Welcome to Talk to ETIB. Say Play ETIB Radio, Play the latest Experience episode, Show upcoming events, or Take me to ETIB Facebook. Select Speak a request for each new voice command.')
     if not q:return answer('Type a question or choose What can I ask.')
     if re.fullmatch(r'(please )?(pause|pause (?:it|audio|the radio|the podcast|the episode|the music))',q):return answer('Pause requested.',action={'type':'pause'})

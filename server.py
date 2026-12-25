@@ -344,6 +344,17 @@ def organization_answer(q):
         return info('For current tax-exemption or donation-deductibility information, please contact ETIB directly at etib@eventhoughimblind.com.','join')
     if re.fullmatch(r'(?:what is|what s|tell me about|describe) (?:etib )?(?:media(?: and event)? coverage|event coverage)',q):
         return info('ETIB provides paid media coverage for mission-aligned events, including interviews, photography, video, written recaps and promotional content. Contact ETIB with your event details for availability and pricing.',extra=({'id':'coverage','title':'Media and Event Coverage','url':'https://eventhoughimblind.com/media-and-event-coverage/'},))
+    # Original ETIB chatbot standards: contact escalation, honest limits and warm guidance.
+    if re.fullmatch(r'(?:what is|what s|tell me) (?:the |your |etib s |our )?(?:tagline|slogan|motto)',q):
+        return info('The Leading Global Voice for the Blind and Visually Impaired. Empowering Vision Worldwide.','about')
+    if re.search(r'\b(?:w 9|w9|determination letter|official nonprofit documentation|donation receipt|tax receipt|donation refund|refund my donation|donation processing|payment problem|submission status|submission follow up|event logistics|event specific logistics|official records)\b',q):
+        return info('Thanks for reaching out. ETIB’s team can help with that request directly. Please email etib@eventhoughimblind.com or call 910-853-5247. Do not share private payment details here.','join')
+    if re.search(r'\b(?:music submission|submit music|submit my music|airplay|my song|my track|music accepted)\b',q) and re.search(r'\b(?:what|how|can|do|does|will|when|guarantee|accepted|submit)\b',q):
+        return info('ETIB welcomes music submissions for consideration through its official radio submission form. Submission does not guarantee airplay or acceptance. For submission follow-ups, email etib@eventhoughimblind.com.','submissions')
+    if re.search(r'\b(?:directory|community connect|third party|provider|listed business)\b',q) and re.search(r'\b(?:guarantee|endorse|payment|pay for|refund|reliable|certified)\b',q):
+        return info('Community Connect helps you discover public listings. ETIB does not guarantee third-party services, endorsements, pricing or availability, and does not process third-party payments. Contact the provider to confirm details.','directory')
+    if re.search(r'\b(?:legal advice|medical advice|financial advice|diagnose|prescribe|invest my money|what medicine)\b',q):
+        return info('I can help you find relevant ETIB resources, but I cannot provide legal, medical or financial advice. Please consult a qualified professional for guidance specific to your situation.','directory')
     # Practical visitor questions, including natural phrasing and first-time needs.
     if re.fullmatch(r'(?:what kind of organization (?:are you|is etib)|what type of organization (?:are you|is etib)|what is this nonprofit|what is your organization about|what do you do for (?:blind people|the blind|visually impaired people))',q):
         return info(by_id['home']['description']+' ETIB highlights lived experience, accessible resources, media and community opportunities.','about','directory')
@@ -434,7 +445,7 @@ def reply(message,session=None):
             if isinstance(ident,str) and isinstance(url,str) and safe_url(url):
                 ref=dict(id=ident,url=url)
                 if ref not in refs:refs.append(ref)
-        if text.startswith(('Talk to ETIB answers questions','I could not verify an answer')):refs=[]
+        if text.startswith(('Talk to ETIB answers questions','I could not verify an answer','I’m sorry, I could not verify an answer')):refs=[]
         if refs:out['session']['followup_refs']=refs
         elif not remember or (action and action.get('type') in ('pause','resume','stop','identify')):out['session']['followup_refs']=recent
         else:out['session'].pop('followup_refs',None)
@@ -462,13 +473,14 @@ def reply(message,session=None):
             return answer('Opening '+title+'.',[item],{'type':'navigate','url':item['url']})
         return answer(followup_more(item),[item])
 
-    if re.fullmatch(r'(hello|hi|hey|greeting|good morning|good afternoon|good evening)( etib)?',q):return answer('Welcome to Talk to ETIB. Say Play ETIB Radio, Play the latest Experience episode, Show upcoming events, or Take me to ETIB Facebook. Select Speak a request for each new voice command.')
+    if re.fullmatch(r'(hello|hi|hey|greeting|good morning|good afternoon|good evening)( etib)?',q):return answer('Welcome to Talk to ETIB. I’m glad you’re here. Even Though I’m Blind amplifies blind and visually impaired voices through media, advocacy, education and community resources. What would you like to explore? You can ask about our mission, shows, directory, events or ways to get involved.',remember=False)
+    if re.fullmatch(r'(?:thanks|thank you|thank you so much|thank you etib|appreciate it|that helps|great thanks|awesome thanks)',q):return answer('You’re welcome. Feel free to ask another question or tell me what you’d like to explore next.',remember=False)
     if not q:return answer('Type a question or choose What can I ask.')
     if re.fullmatch(r'(please )?(pause|pause (?:it|audio|the radio|the podcast|the episode|the music))',q):return answer('Pause requested.',action={'type':'pause'})
     if re.fullmatch(r'(please )?(resume|resume (?:it|audio|the radio|the podcast|the episode)|continue|continue playing|unpause)',q):return answer('Resume requested.',action={'type':'resume'})
     if re.fullmatch(r'(please )?(stop|stop (?:it|audio|playing|the radio|the podcast|the episode|the music))',q):return answer('Stop requested.',action={'type':'stop'})
     if any(x in q for x in ['currently playing','what is playing','what s playing','who is this','what am i listening']):return answer('Check the Now playing section for the title and playback state.',action={'type':'identify'})
-    if any(x in q for x in ['donate for me','send money','submit my','send email','delete','buy ','purchase','pay ']):return answer('I can open an official page for you to review and complete that action yourself. I do not send information, make payments, or change accounts.')
+    if (any(x in q for x in ['donate for me','send money','send email','delete','buy ','purchase','pay ']) or ('submit my' in q and ('music' not in q or 'for me' in q))):return answer('I can open an official page for you to review and complete that action yourself. I do not send information, make payments, or change accounts.')
     faq=organization_answer(q)
     if faq:return answer(*faq)
     if any(x in q for x in ['help','what can i ask','what can you do']):return answer('Ask: What is ETIB? What programs do you offer? Who founded ETIB? How can I contact you? You can also ask me to play ETIB Radio, find a podcast episode, show upcoming events, or find articles and directory listings.')
@@ -598,7 +610,7 @@ def reply(message,session=None):
     found=[item for item in found if terms and terms <= set(norm(item['title']+' '+item.get('description','')+' '+item.get('text','')).split())]
     if found:
         out['session']['last_id']=found[0]['id'];return answer(found[0]['description'] or found[0]['text'][:550],found[:3])
-    return answer('I could not verify an answer to that question. Try an ETIB program, a guest name or a specific topic, or contact ETIB through the official website.',[dict(r,title=r['name']) for r in REGISTRY if r['id'] in ('about','join')])
+    return answer('I’m sorry, I could not verify an answer to that question. Try an ETIB program, a guest name or a specific topic, or reach ETIB at etib@eventhoughimblind.com or 910-853-5247.',[dict(r,title=r['name']) for r in REGISTRY if r['id'] in ('about','join')])
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass # Do not retain conversational text or IP logs.

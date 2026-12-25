@@ -344,6 +344,31 @@ def organization_answer(q):
         return info('For current tax-exemption or donation-deductibility information, please contact ETIB directly at etib@eventhoughimblind.com.','join')
     if re.fullmatch(r'(?:what is|what s|tell me about|describe) (?:etib )?(?:media(?: and event)? coverage|event coverage)',q):
         return info('ETIB provides paid media coverage for mission-aligned events, including interviews, photography, video, written recaps and promotional content. Contact ETIB with your event details for availability and pricing.',extra=({'id':'coverage','title':'Media and Event Coverage','url':'https://eventhoughimblind.com/media-and-event-coverage/'},))
+    # Practical visitor questions, including natural phrasing and first-time needs.
+    if re.fullmatch(r'(?:what kind of organization (?:are you|is etib)|what type of organization (?:are you|is etib)|what is this nonprofit|what is your organization about|what do you do for (?:blind people|the blind|visually impaired people))',q):
+        return info(by_id['home']['description']+' ETIB highlights lived experience, accessible resources, media and community opportunities.','about','directory')
+    if re.search(r'\b(?:tax deductible|tax deduction|tax exempt|501 c 3|deduct (?:my|the) donation)\b',q):
+        return info('For current tax-exemption or donation-deductibility information, please contact ETIB directly at etib@eventhoughimblind.com.','join')
+    if re.search(r'\b(?:what|how|can|do|does|where|tell)\b',q) and re.search(r'\b(?:record|submit|share|send|leave|add)\b',q) and re.search(r'\b(?:seen through sound|encouragement message|uplifting message|voice message)\b',q):
+        return info('Seen Through Sound is ETIB’s encouragement-message platform. You can use its recording page to share a message of hope, strength or encouragement, or listen to published messages.','seen',extra=({'id':'seen-record','title':'Record an encouragement message','url':'https://cazernybussey.github.io/seen-through-sound-mvp/index.html'},))
+    if re.search(r'\b(?:what|how|can|do|does|where)\b',q) and re.search(r'\b(?:sponsor|sponsorship|partner|partnership)\b',q) and re.search(r'\b(?:etib|even though i m blind|you|your|business|company|organization)\b',q):
+        return info('ETIB welcomes mission-aligned sponsorships and partnerships supporting accessible media, education, advocacy and community resources. Visit the sponsors page or contact ETIB to discuss a fit; no commitment or price is assumed.','sponsors','join')
+    if re.search(r'\b(?:what|how|can|do|does|where)\b',q) and re.search(r'\b(?:media coverage|event coverage|cover my event|cover our event)\b',q):
+        return info('ETIB offers paid accessible media and event coverage. Depending on the project it can include interviews, photography, video and written recaps. Share the event date, location, goals, deliverables and budget to discuss availability and pricing.',extra=({'id':'coverage','title':'Media and Event Coverage','url':'https://eventhoughimblind.com/media-and-event-coverage/'},))
+    if re.search(r'\b(?:what|how|can|do|where)\b',q) and re.search(r'\b(?:book|schedule|arrange|request|be on|appear on|get on)\b',q) and re.search(r'\b(?:interview|meeting|call|conversation|podcast|show|speaking engagement)\b',q):
+        return info('To request an interview, collaboration, speaking engagement or partnership conversation, contact ETIB at etib@eventhoughimblind.com or use the official Join ETIB page. ETIB will confirm availability and details directly.','join')
+    if re.fullmatch(r'(?:what podcasts do you (?:have|offer)|what (?:are|is) (?:your|the|etib s) (?:podcasts|shows)|what (?:podcasts|shows) (?:does etib (?:have|offer)|are available))',q):
+        return info('ETIB’s three shows are the Even Though I’m Blind Experience, ETIB Radio Podcast and Blind History Revealed.','experience','radio_podcast','blind_history')
+    if re.search(r'\b(?:difference|compare|different)\b',q) and re.search(r'\bradio\b',q) and re.search(r'\bexperience\b',q):
+        return info('ETIB Radio is a music station highlighting blind and visually impaired artists and independent talent. The Radio Podcast focuses on artists, creativity and conversations. The Experience interviews blind and visually impaired people and shares lived experience, advocacy and community stories.','radio','radio_podcast','experience')
+    if re.search(r'\b(?:lost (?:my|their|his|her) (?:sight|vision)|newly blind|recently blind|adjusting to (?:blindness|vision loss|sight loss))\b',q):
+        return info('ETIB can help you explore community resources, lived-experience stories and encouragement. Community Connect lists services and organizations; contact providers directly to confirm what they offer. For medical questions or sudden changes in vision, speak with a qualified healthcare professional.','directory','experience','seen','join')
+    if re.search(r'\b(?:child|children|kids|students|families|family|parents|caregivers)\b',q) and re.search(r'\b(?:help|serve|offer|programs|resources|services|support)\b',q) and not re.search(r'\b(?:find|search|show|list)\b',q):
+        return info('ETIB welcomes blind and visually impaired children, students and their families and caregivers. Explore Community Connect for resources, the Experience for lived-experience stories, and contact ETIB about specific needs. The app cannot promise that a particular service or program is available.','directory','experience','join')
+    if re.search(r'\b(?:privacy|microphone|recording|recordings|data|transcript|listening)\b',q) and re.search(r'\b(?:what|how|do|does|are|is|can|why|will)\b',q) and not re.search(r'\b(?:podcast|radio|episode|play)\b',q):
+        return info('The microphone is activated when you select Speak now; microphone requests use the connected online speech service. Spoken answers use your device’s voice. You can type instead, turn spoken answers off, or stop speech. The app keeps the session only for the current page. See ETIB’s privacy policy for more information.',extra=({'id':'privacy','title':'ETIB Privacy Policy','url':'https://eventhoughimblind.com/privacy-policy/'},))
+    if re.search(r'\b(?:weather|stock price|sports score|medical diagnosis|prescription)\b',q):
+        return info('Talk to ETIB answers questions about ETIB, its programs, media and public community resources. I cannot verify that unrelated request.','about')
     subject=re.fullmatch(r'(?:what is|what s|tell me about|describe|explain) (.+)',q)
     if subject:
         name=subject[1]
@@ -488,9 +513,13 @@ def reply(message,session=None):
     if dest:
         out['session']['last_id']=dest['id'];return answer(dest['description'],[dict(dest,title=dest['name'])])
     s=source('wp');found=rank(s['items'],message)
+    # An incidental common word is not evidence of a relevant answer.
+    generic={'is','are','am','was','were','how','why','where','when','who','do','does','can','could','would','should','have','has','had','this','these','those','your','our','their','my','we','he','she','they','about','and','or','in','with','as','by','from','be','get','more','tell','know','information','question','there','here','something','anything','organization','nonprofit'}
+    terms=set(q.split())-STOP-generic
+    found=[item for item in found if terms and terms <= set(norm(item['title']+' '+item.get('description','')+' '+item.get('text','')).split())]
     if found:
         out['session']['last_id']=found[0]['id'];return answer(found[0]['description'] or found[0]['text'][:550],found[:3])
-    return answer('I could not match that request yet. Try a project, a guest name, or a topic, or open ETIB’s existing AI chat.',[dict(r,title=r['name']) for r in REGISTRY if r['id']=='ai'])
+    return answer('I could not verify an answer to that question. Try an ETIB program, a guest name or a specific topic, or contact ETIB through the official website.',[dict(r,title=r['name']) for r in REGISTRY if r['id'] in ('about','join')])
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass # Do not retain conversational text or IP logs.

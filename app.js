@@ -24,7 +24,7 @@ function read(text,explicit=false){
  const utterance=new SpeechSynthesisUtterance(text.slice(0,3500));spokenUtterance=utterance;utterance.lang='en-US';
  const voices=window.speechSynthesis.getVoices();utterance.voice=voices.find(v=>v.lang==='en-US'&&v.localService)||voices.find(v=>v.lang.startsWith('en'))||null;
  utterance.onstart=()=>{clearTimeout(speechTimer);$('voice-status').textContent='Speaking. Use Stop spoken response to stop.'};
- utterance.onend=()=>{if(spokenUtterance!==utterance)return;clearTimeout(speechTimer);spokenUtterance=null;$('voice-status').textContent='Spoken message finished.'};
+ utterance.onend=()=>{if(spokenUtterance!==utterance)return;clearTimeout(speechTimer);spokenUtterance=null;$('voice-status').textContent='Answer finished. Speak or type another question.'};
  utterance.onerror=e=>{if(spokenUtterance!==utterance)return;clearTimeout(speechTimer);spokenUtterance=null;if(!['canceled','interrupted'].includes(e.error))$('voice-status').textContent='Your browser could not speak this message. Try Hear last response, or use your screen reader.'};
  $('voice-status').textContent='Starting spoken message…';window.speechSynthesis.resume();window.speechSynthesis.speak(utterance);
  speechTimer=setTimeout(()=>{if(spokenUtterance===utterance&&!window.speechSynthesis.speaking)$('voice-status').textContent='Spoken output did not start. Select Hear last response, check your device volume, or use your screen reader.'},6000);

@@ -454,6 +454,61 @@ def reply(message,session=None):
         out['session']['last_id']=found[0]['id'];return answer(found[0]['description'] or found[0]['text'][:550],found[:3])
     return answer('I could not match that request yet. Try a project, a guest name, or a topic, or open ETIB’s existing AI chat.',[dict(r,title=r['name']) for r in REGISTRY if r['id']=='ai'])
 
+# Provider voice is fetched from the existing ETIB agent, not a second chatbot.
+# Only server-authored answers can be synthesized. No API credential is sent to browsers.
+SPEECH_ANSWERS={}; SPEECH_TIMES=[]; SPEECH_LOCK=threading.Lock(); SPEECH_SLOTS=threading.BoundedSemaphore(2)
+VOICE_CACHE={}
+def speech_ticket(text):
+    if not os.environ.get('ELEVENLABS_API_KEY') or not text:return None
+    now=time.time()
+    with SPEECH_LOCK:
+        for token,entry in list(SPEECH_ANSWERS.items()):
+            if now-entry['created']>600:del SPEECH_ANSWERS[token]
+        if len(SPEECH_ANSWERS)>=150:return None
+        token=os.urandom(24).hex()
+        SPEECH_ANSWERS[token]={'text':str(text)[:1800],'created':now,'audio':None,'working':False}
+    return '/api/speech?ticket='+token
+
+def provider_voice(key):
+    explicit=os.environ.get('ELEVENLABS_VOICE_ID','')
+    if explicit:return explicit
+    now=time.time()
+    with SPEECH_LOCK:
+        if VOICE_CACHE.get('until',0)>now:return VOICE_CACHE['id']
+    agent=os.environ.get('ELEVENLABS_AGENT_ID','agent_5001m3n5jkyefgkaeecmn25c7bsc')
+    if not re.fullmatch(r'agent_[A-Za-z0-9_-]+',agent):raise ValueError('Invalid agent ID')
+    raw=json.loads(fetch('https://api.elevenlabs.io/v1/convai/agents/'+agent,{'xi-api-key':key}))
+    voice=raw['conversation_config']['tts']['voice_id']
+    if not isinstance(voice,str) or not re.fullmatch(r'[A-Za-z0-9_-]+',voice):raise ValueError('Invalid voice ID')
+    with SPEECH_LOCK:VOICE_CACHE.update(id=voice,until=now+600)
+    return voice
+
+def provider_speech(ticket):
+    key=os.environ.get('ELEVENLABS_API_KEY')
+    if not key or not re.fullmatch(r'[a-f0-9]{48}',ticket):return 404,b''
+    now=time.time()
+    with SPEECH_LOCK:
+        entry=SPEECH_ANSWERS.get(ticket)
+        if not entry or now-entry['created']>600:return 404,b''
+        if entry['audio'] is not None:return 200,entry['audio']
+        if entry['working']:return 429,b''
+        SPEECH_TIMES[:]=[t for t in SPEECH_TIMES if now-t<86400]
+        if len(SPEECH_TIMES)>=200 or sum(now-t<60 for t in SPEECH_TIMES)>=12:return 429,b''
+        if not SPEECH_SLOTS.acquire(blocking=False):return 429,b''
+        entry['working']=True;SPEECH_TIMES.append(now)
+    try:
+        voice=provider_voice(key)
+        req=Request('https://api.elevenlabs.io/v1/text-to-speech/'+voice+'?output_format=mp3_44100_128',data=json.dumps({'text':entry['text'],'model_id':'eleven_flash_v2_5'}).encode(),headers={'xi-api-key':key,'Content-Type':'application/json','Accept':'audio/mpeg'},method='POST')
+        with urlopen(req,timeout=20) as response:
+            audio=response.read(2_000_001)
+        if not audio or len(audio)>2_000_000:raise ValueError('Unexpected audio response')
+        with SPEECH_LOCK:entry['audio']=audio
+        return 200,audio
+    except Exception:return 503,b''
+    finally:
+        with SPEECH_LOCK:entry['working']=False
+        SPEECH_SLOTS.release()
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass # Do not retain conversational text or IP logs.
     def send(self,status,body,kind='application/json; charset=utf-8'):
@@ -467,6 +522,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path=urlparse(self.path).path
         if path=='/api/health':return self.send(200,json.dumps({'ok':True,'name':'Talk to ETIB','provider':'rules-and-public-sources','speech_provider':'ElevenLabs','speech_uses_connected_account':True}).encode())
+        if path=='/api/speech':
+            status,audio=provider_speech(parse_qs(urlparse(self.path).query).get('ticket',[''])[0])
+            return self.send(status,audio,'audio/mpeg')
         if path=='/api/registry':return self.send(200,json.dumps(REGISTRY+cards((CACHE.get('directory') or SNAPSHOT['directory'])['items'])).encode())
         if path=='/api/audio':
             latest={}
@@ -497,7 +555,10 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<length<=6000:return self.send(413,b'{"error":"Request too large"}')
             data=json.loads(self.rfile.read(length));message=data.get('message');session=data.get('session',{})
             if not isinstance(message,str) or len(message)>1000 or not isinstance(session,dict):raise ValueError()
-            self.send(200,json.dumps(reply(message,session)).encode())
+            result=reply(message,session)
+            speech_url=speech_ticket(result.get('text'))
+            if speech_url:result['speech_url']=speech_url
+            self.send(200,json.dumps(result).encode())
         except (ValueError,TypeError):self.send(400,b'{"error":"Please enter a question of 1000 characters or fewer."}')
         except Exception:self.send(503,b'{"error":"ETIB sources are unavailable. Please try again."}')
         finally:CHAT_SLOTS.release()

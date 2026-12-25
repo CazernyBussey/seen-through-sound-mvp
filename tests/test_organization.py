@@ -15,3 +15,8 @@ print('PASS: verified organization, mission, founder, audience, programs, contac
 for q, action in [('Play ETIB Radio','play'),('Take me to ETIB Facebook','navigate'),('Take me to Cazerny Instagram','navigate'),('Play the latest Experience episode','play'),('Pause','pause'),('Resume','resume'),('Stop','stop')]:
  r=check(q);assert r['action']['type']==action,(q,r)
 print('PASS: existing media and navigation actions')
+
+for q, phrase in [('What kind of organization are you?', 'nonprofit organization'),('What do you do for blind people?', 'nonprofit organization'),('What programs do you have for children?', 'children'),('I just lost my sight. Can ETIB help me?', 'community resources'),('What podcasts do you have?', 'Blind History Revealed'),('What is the difference between Radio and the Experience?', 'music station'),('How do I record a message for Seen Through Sound?', 'recording page'),('How can I book an interview?', 'contact ETIB'),('How can my business sponsor ETIB?', 'sponsorships'),('Can I donate tax deductible?', 'contact ETIB'),('What does ETIB charge for event coverage?', 'pricing'),('How do you use my microphone?', 'online speech service'),('What is the weather tomorrow?', 'cannot verify')]:
+ result=check(q);assert result['action'] is None and phrase.lower() in result['text'].lower(),q
+ assert all(server.safe_url(x['url']) for x in result['results'] if 'url' in x)
+print('PASS: natural visitor phrasing, booking, access, children, sponsorship, speech privacy, and unrelated requests.')

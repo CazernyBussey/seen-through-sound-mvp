@@ -318,6 +318,42 @@ def resolve(q):
             if ' '+a+' ' in n:choices.append((len(a),r));break
     return max(choices,key=lambda x:x[0])[1] if choices else None
 
+# Public, verified organizational answers. Keep these separate from playback and directory search.
+def organization_answer(q):
+    by_id={r['id']:r for r in REGISTRY}
+    def info(text,*ids,extra=()):
+        return text,[dict(by_id[i],title=by_id[i]['name']) for i in ids if i in by_id]+list(extra)
+    org=r'(?:etib|e t i b|even though i m blind(?: inc(?:orporated)?)?|(?:this|the|your) (?:organization|nonprofit|company|platform))'
+    if re.fullmatch(r'(?:what is|what s|tell me about|describe|explain|what does) '+org+r'(?: stand for| do| all about)?',q) or re.fullmatch(r'(?:who are you|who are we|what are you|what is this|what is etib about|about etib|etib|e t i b|even though i m blind|what kind of organization is etib)',q):
+        return info(by_id['home']['description']+' Founded by Cazerny Bussey, ETIB amplifies voices and connects people with opportunities through media, education, advocacy and community resources.','about','home')
+    if re.fullmatch(r'(?:what is |what s |tell me about )?(?:(?:etib s|your|the|our) )?(?:mission|purpose|vision)(?: of '+org+r')?',q):
+        return info('ETIB’s mission is to uplift blind and visually impaired people through platforms and experiences that inform, spotlight voices, connect communities and open doors. It advances dignity, visibility, accessibility, equity and opportunity.','about')
+    if re.fullmatch(r'(?:who (?:founded|started|created|runs|is behind) '+org+r'|who is (?:the |your |etib s )?(?:founder|owner|ceo)(?: of '+org+r')?|who is cazerny(?: bussey)?)',q):
+        return info('Cazerny Bussey founded Even Though I’m Blind, Inc. He is a Brooklyn-born recording artist, songwriter, producer, author, entrepreneur, speaker, advocate and father.','cazerny','about')
+    if re.fullmatch(r'(?:who (?:does '+org+r' (?:serve|help)|do you (?:serve|help))|who (?:is|are) '+org+r' (?:for|serving)|who can (?:participate|join))',q):
+        return info('ETIB centers blind and visually impaired individuals, and also welcomes families, caregivers, artists, students, advocates, entrepreneurs, schools, businesses, nonprofits, partners and allies.','about','join')
+    if re.fullmatch(r'(?:what (?:does '+org+r' (?:offer|provide)|do you (?:offer|provide|do)|(?:programs|services|resources) (?:does '+org+r' (?:have|offer|provide)|do you (?:have|offer|provide)|are available))|(?:list|show|tell me about) (?:your |etib )?(?:programs|services|resources)|(?:etib )?(?:programs|services|resources))',q):
+        return info('ETIB offers radio, the Radio Podcast, the Experience Podcast, Blind History Revealed, community stories and media coverage, the Community Connect Directory and Seen Through Sound encouragement messages. It also builds partnerships and educational opportunities.','radio','radio_podcast','experience','blind_history','directory','seen','blog',extra=({'id':'coverage','title':'Media and Event Coverage','url':'https://eventhoughimblind.com/media-and-event-coverage/'},))
+    if re.fullmatch(r'(?:how (?:can|do|could) i (?:help|support|join|get involved|volunteer|participate|partner)(?: (?:with )?'+org+r')?|how to (?:help|support|join|get involved|volunteer|participate|partner)(?: (?:with )?'+org+r')?)',q):
+        return info('You can support ETIB by joining its community, sharing resources, signing up for updates, discussing a partnership, or making a contribution. Use the official pages to choose your next step.','join','newsletter','sponsors','donate')
+    if re.fullmatch(r'(?:how (?:can|do) i (?:contact|reach|connect with) (?:you|'+org+r')|(?:what is|what s) (?:your|etib s|the) (?:email|phone(?: number)?|contact information)|contact(?: etib)?)',q):
+        return info('Contact Even Though I’m Blind at etib@eventhoughimblind.com or call 910-853-5247. For partnership conversations, use the official Join ETIB page.','join')
+    if re.fullmatch(r'(?:how (?:can|do) i (?:donate|make a donation)(?: to '+org+r')?|how to donate(?: to '+org+r')?|(?:donate|donations))',q):
+        return info('Use ETIB’s official donation page to review and choose how you want to contribute.','donate')
+    if re.fullmatch(r'(?:is (?:etib|this organization) (?:a )?(?:501 c 3|tax exempt|tax deductible)|are (?:etib )?donations tax deductible|can i deduct (?:my )?donation(?:s)?)',q):
+        return info('For current tax-exemption or donation-deductibility information, please contact ETIB directly at etib@eventhoughimblind.com.','join')
+    if re.fullmatch(r'(?:what is|what s|tell me about|describe) (?:etib )?(?:media(?: and event)? coverage|event coverage)',q):
+        return info('ETIB provides paid media coverage for mission-aligned events, including interviews, photography, video, written recaps and promotional content. Contact ETIB with your event details for availability and pricing.',extra=({'id':'coverage','title':'Media and Event Coverage','url':'https://eventhoughimblind.com/media-and-event-coverage/'},))
+    subject=re.fullmatch(r'(?:what is|what s|tell me about|describe|explain) (.+)',q)
+    if subject:
+        name=subject[1]
+        choices=['radio','radio_podcast','experience','blind_history','directory','seen','blog','newsletter','sponsors','submissions']
+        for ident in choices:
+            item=by_id[ident]
+            if name in {norm(x) for x in [item['name'],*item['aliases']]}:
+                return info(item['description'],ident)
+    return None
+
 def reply(message,session=None):
     message=re.sub(r'\bpod\s+cast\b','podcast',message,flags=re.I);q=norm(message);session=session or {};out={'text':'','results':[],'action':None,'session':{k:v for k,v in session.items() if k in ['podcast','podcast_choice','last_id','playing_id']}}
     def answer(text,items=[],action=None):
@@ -328,8 +364,10 @@ def reply(message,session=None):
     if re.fullmatch(r'(please )?(resume|resume (?:it|audio|the radio|the podcast|the episode)|continue|continue playing|unpause)',q):return answer('Resume requested.',action={'type':'resume'})
     if re.fullmatch(r'(please )?(stop|stop (?:it|audio|playing|the radio|the podcast|the episode|the music))',q):return answer('Stop requested.',action={'type':'stop'})
     if any(x in q for x in ['currently playing','what is playing','what s playing','who is this','what am i listening']):return answer('Check the Now playing section for the title and playback state.',action={'type':'identify'})
-    if any(x in q for x in ['help','what can i ask','what can you do']):return answer('Try: Play ETIB Radio. Play the latest Experience episode. Find the episode with Angela Harris. Show upcoming events. Find articles about accessibility. Take me to ETIB Facebook. Say pause, resume, or stop to control audio.')
     if any(x in q for x in ['donate for me','send money','submit my','send email','delete','buy ','purchase','pay ']):return answer('I can open an official page for you to review and complete that action yourself. I do not send information, make payments, or change accounts.')
+    faq=organization_answer(q)
+    if faq:return answer(*faq)
+    if any(x in q for x in ['help','what can i ask','what can you do']):return answer('Ask: What is ETIB? What programs do you offer? Who founded ETIB? How can I contact you? You can also ask me to play ETIB Radio, find a podcast episode, show upcoming events, or find articles and directory listings.')
     navigation=bool(re.search(r'\b(take me|go to|open|navigate|bring me)\b',q))
     play=bool(re.search(r'\b(play|listen|start playing)\b',q))
     dest=resolve(message)

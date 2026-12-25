@@ -57,7 +57,7 @@ $('cancel-request').addEventListener('click',()=>controller?.abort());$('play').
 $('audio').addEventListener('playing',()=>{if(isCue())return;$('media-status').textContent='Playing: '+$('track').textContent});$('audio').addEventListener('pause',()=>{if(isCue())return;if(selected&&!$('audio').ended&&$('audio').getAttribute('src'))$('media-status').textContent='Paused: '+$('track').textContent});$('audio').addEventListener('ended',()=>{if(isCue()||!selected||$('audio').getAttribute('src')!==safeURL(selected.media,true))return;if(advanceQueue())return;$('media-status').textContent=(selected.category==='seen'?'Playlist finished: ':'Finished: ')+$('track').textContent});$('audio').addEventListener('error',()=>{if(isCue())return;if(selected?.category==='seen'&&$('audio').getAttribute('src')===safeURL(selected.media,true)&&advanceQueue())return;if(selected?.preview_media&&!selected.preview){const item={...selected,media:selected.preview_media,preview:true};void load(item);return}if(selected&&$('audio').getAttribute('src')){$('media-status').textContent='Audio could not be loaded. Select Play to retry, or open Spotify.';$('play').focus()}});
 const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
 const listeningTone=createListeningTone(window.AudioContext||window.webkitAudioContext);
-voiceInput=createManagedVoiceInput({Conversation:window.ETIBConversation,button:$('speak'),feedback:text=>{$('voice-status').textContent=text},onRequest:message=>{requestInput.value=message;send(message)},onBeforeListen:()=>{listeningTone.arm();const audio=$('audio');const wasPlaying=!audio.paused||!$('greeting-audio').paused||!!window.speechSynthesis?.speaking;silence();if(!audio.paused){audio.pause();if(selected)$('media-status').textContent='Paused: '+selected.title}return wasPlaying&&window.webkitSpeechRecognition?400:0},onListening:()=>listeningTone.play(),onRelease:()=>listeningTone.cancel(),onUnavailable:()=>{requestInput.focus()}});
+voiceInput=createManagedVoiceInput({Conversation:window.ETIBConversation,button:$('speak'),feedback:text=>{$('voice-status').textContent=text},onRequest:message=>{requestInput.value=message;send(message)},onBeforeListen:()=>{listeningTone.arm();const audio=$('audio');const wasPlaying=!audio.paused||!$('greeting-audio').paused||!!window.speechSynthesis?.speaking;silence();if(!audio.paused){audio.pause();if(selected)$('media-status').textContent='Paused: '+selected.title}return wasPlaying&&window.webkitSpeechRecognition?400:0},onListening:()=>listeningTone.play(),onRelease:()=>listeningTone.cancel(),onUnavailable:()=>{$('fallback-request').focus()}});
 $('greet').addEventListener('click',()=>{voiceInput?.abort();silence();if(selected&&(!$('audio').paused||spotifyActive))pause();const audio=$('greeting-audio');audio.hidden=false;audio.currentTime=0;audio.play().catch(()=>{$('voice-status').textContent='Greeting playback could not start. Use Play in the greeting audio controls, or check your device volume.';audio.focus()})});
 $('greeting-audio').addEventListener('playing',()=>{$('voice-status').textContent='Playing greeting. Use Stop spoken response to stop.'});
 $('greeting-audio').addEventListener('ended',()=>{$('voice-status').textContent='Greeting finished. Select Speak now to tell ETIB what to open or play.'});
@@ -85,14 +85,7 @@ function spotify(item){
  const frame=document.createElement('iframe');frame.src='https://open.spotify.com/embed/episode/'+new URL(url).pathname.split('/').pop();frame.title='Spotify player: '+item.title;frame.width='100%';frame.height='232';frame.setAttribute('allow','autoplay; encrypted-media');frame.addEventListener('load',()=>{if(spotifyActive)frame.focus()});$('spotify-player').replaceChildren(frame);
 }
 
-const typeRequest=$('type-request');
 const textForm=$('fallback-form');
-typeRequest.addEventListener('click',()=>{
- const opening=textForm.hidden;
- textForm.hidden=!opening;
- typeRequest.setAttribute('aria-expanded',String(opening));
- if(opening)$('fallback-request').focus();
-});
 textForm.addEventListener('submit',event=>{
  event.preventDefault();
  const input=$('fallback-request');

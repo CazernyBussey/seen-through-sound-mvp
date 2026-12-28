@@ -756,6 +756,39 @@ def ai_enhance(message,session,base,enabled):
         print('ETIB enhanced AI unavailable: '+type(exc).__name__+(' HTTP '+str(exc.code) if getattr(exc,'code',None) else ''),flush=True)
         return dict(base,text=base['text']+' Enhanced AI is temporarily unavailable; this is our verified basic answer.',answer_provider='verified-fallback')
 
+
+# Cloud voice is limited to chatbot answers, never arbitrary submitted speech.
+VOICE_MODEL='@cf/deepgram/aura-1'
+VOICE_DAILY_CHARS=4000
+VOICE_DAY=None
+VOICE_CHARS=0
+VOICE_PAUSED_UNTIL=0
+VOICE_LOCK=threading.Lock()
+def voice_answer(result,message,wanted):
+    global VOICE_DAY,VOICE_CHARS,VOICE_PAUSED_UNTIL
+    if not wanted or result.get('action') or ai_private_query(message):return result
+    account=os.environ.get('CF_AI_ACCOUNT_ID','')
+    token=os.environ.get('CF_AI_TOKEN','')
+    text=result.get('text','').strip()[:1200]
+    if not text or not token or not re.fullmatch('[0-9a-f]{32}',account):return result
+    day=dt.datetime.now(dt.timezone.utc).date()
+    with VOICE_LOCK:
+        if VOICE_DAY!=day:VOICE_DAY=day;VOICE_CHARS=0
+        if VOICE_CHARS+len(text)>VOICE_DAILY_CHARS or time.monotonic()<VOICE_PAUSED_UNTIL:return result
+        VOICE_CHARS+=len(text)
+    try:
+        req=Request('https://api.cloudflare.com/client/v4/accounts/'+account+'/ai/run/'+VOICE_MODEL,data=json.dumps({'text':text,'speaker':'asteria','encoding':'mp3'}).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'},method='POST')
+        with urlopen(req,timeout=12) as response:
+            kind=response.headers.get('Content-Type','').lower()
+            raw=response.read(1800001)
+        if not kind.startswith('audio/') or not 100<len(raw)<=1800000:raise ValueError('Invalid voice response')
+        return dict(result,voice_audio=base64.b64encode(raw).decode('ascii'),voice_text=text)
+    except Exception as exc:
+        if getattr(exc,'code',None) in (401,403,429):
+            with VOICE_LOCK:VOICE_PAUSED_UNTIL=time.monotonic()+300
+        print('ETIB cloud voice unavailable: '+type(exc).__name__+(' HTTP '+str(exc.code) if getattr(exc,'code',None) else ''),flush=True)
+        return result
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass # Do not retain conversational text or IP logs.
     def send(self,status,body,kind='application/json; charset=utf-8'):
@@ -765,10 +798,14 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in ('/speech-sdk.js?v=widget13','/managed-voice.js?v=widget13','/voice.js?v=widget13','/style.css?v=widget13'):
             cache='public, max-age=3600'
         self.send_header('Cache-Control',cache)
-        self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Permissions-Policy','camera=(), geolocation=(), microphone=(self)');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' https://eventhoughimblind.com https://eventhoughimblind.wordpress.com; media-src https:; connect-src 'self' wss://api.elevenlabs.io; frame-src 'self' https://open.spotify.com; frame-ancestors 'self' https://eventhoughimblind.com https://eventhoughimblind.wordpress.com; base-uri 'none'; form-action 'self'; object-src 'none'");self.end_headers();self.wfile.write(body)
+        self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Permissions-Policy','camera=(), geolocation=(), microphone=(self)');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' https://eventhoughimblind.com https://eventhoughimblind.wordpress.com; media-src 'self' https: blob:; connect-src 'self' wss://api.elevenlabs.io; frame-src 'self' https://open.spotify.com; frame-ancestors 'self' https://eventhoughimblind.com https://eventhoughimblind.wordpress.com; base-uri 'none'; form-action 'self'; object-src 'none'");self.end_headers();self.wfile.write(body)
     def do_GET(self):
         path=urlparse(self.path).path
         if path=='/api/health':return self.send(200,json.dumps({'ok':True,'name':'Talk to ETIB','provider':'gemma-4-plus-verified-sources' if os.environ.get('CF_AI_TOKEN') and os.environ.get('CF_AI_ACCOUNT_ID') else 'rules-and-public-sources','speech_provider':'ElevenLabs','speech_uses_connected_account':True}).encode())
+        if path=='/api/voice-prime':
+            import struct
+            pcm=bytes(1600)
+            return self.send(200,struct.pack('<4sI4s4sIHHIIHH4sI',b'RIFF',36+len(pcm),b'WAVE',b'fmt ',16,1,1,8000,16000,2,16,b'data',len(pcm))+pcm,'audio/wav')
         if path=='/api/registry':return self.send(200,json.dumps(REGISTRY+cards((CACHE.get('directory') or SNAPSHOT['directory'])['items'])).encode())
         if path=='/api/audio':
             latest={}
@@ -799,7 +836,8 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<length<=6000:return self.send(413,b'{"error":"Request too large"}')
             data=json.loads(self.rfile.read(length));message=data.get('message');session=data.get('session',{})
             if not isinstance(message,str) or len(message)>1000 or not isinstance(session,dict):raise ValueError()
-            self.send(200,json.dumps(ai_enhance(message,session,reply(message,session),data.get('enhanced_ai') is True)).encode())
+            result=ai_enhance(message,session,reply(message,session),data.get('enhanced_ai') is True)
+            self.send(200,json.dumps(voice_answer(result,message,data.get('voice_reply') is True)).encode())
         except (ValueError,TypeError):self.send(400,b'{"error":"Please enter a question of 1000 characters or fewer."}')
         except Exception:self.send(503,b'{"error":"ETIB sources are unavailable. Please try again."}')
         finally:CHAT_SLOTS.release()

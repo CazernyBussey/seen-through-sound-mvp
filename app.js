@@ -13,6 +13,39 @@ function prepareListeningCue(){const audio=$('audio');if(selected&&!isCue())resu
 function restoreSelectedAudio(){if(!selected?.media)return;const audio=$('audio');if(audio.getAttribute('src')!==selected.media){audio.src=selected.media;const at=resumeTime,target=selected;resumeTime=0;if(at>0)audio.addEventListener('loadedmetadata',()=>{if(selected===target&&audio.getAttribute('src')===target.media)audio.currentTime=Math.min(at,Number.isFinite(audio.duration)?audio.duration:at)},{once:true});}}
 function status(text){$('status').textContent=text}
 let spokenUtterance=null, speechTimer=null, lastSpokenAnswer='';
+let lastCloudAudio='',lastCloudText='',cloudUrl='',cloudToken=null;
+const cloudAudio=new Audio('/api/voice-prime');cloudAudio.preload='auto';
+let cloudPrimed=false,cloudPriming=false;
+function primeCloudAudio(){
+ if(cloudPrimed||cloudPriming||cloudToken)return;
+ cloudPriming=true;cloudAudio.src='/api/voice-prime';
+ cloudAudio.play().then(()=>{cloudPrimed=true}).catch(()=>{}).finally(()=>{cloudPriming=false});
+}
+function stopCloud(){
+ if(!cloudToken&&!cloudUrl)return;
+ cloudToken=null;cloudAudio.onended=null;cloudAudio.onerror=null;cloudAudio.onplaying=null;
+ if(!cloudAudio.paused)cloudAudio.pause();
+ if(cloudUrl){URL.revokeObjectURL(cloudUrl);cloudUrl='';cloudAudio.removeAttribute('src');}
+}
+function spokenFinished(){
+ $('voice-status').textContent=handsFree?'Answer finished. Listening again shortly.':'Answer finished. Speak or type another question.';
+ if(handsFree)nextHandsTurn();
+}
+function cloudRead(text,explicit){
+ const token={};cloudToken=token;spokenUtterance=token;
+ const fail=()=>{if(cloudToken!==token)return;clearTimeout(speechTimer);stopCloud();spokenUtterance=null;readNative(text,explicit);};
+ try{
+   const bytes=Uint8Array.from(atob(lastCloudAudio),c=>c.charCodeAt(0));
+   cloudUrl=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));
+   cloudAudio.src=cloudUrl;
+   cloudAudio.onended=()=>{if(cloudToken!==token)return;clearTimeout(speechTimer);stopCloud();spokenUtterance=null;spokenFinished();};
+   cloudAudio.onerror=fail;
+   cloudAudio.onplaying=()=>{if(cloudToken!==token)return;clearTimeout(speechTimer);$('voice-status').textContent='ETIB is speaking.';};
+   $('voice-status').textContent='Starting ETIB voice…';
+   speechTimer=setTimeout(fail,10000);cloudAudio.play().catch(fail);
+ }catch(e){fail();}
+}
+
 let handsFree=false,handsTimer=null,handsLimit=null,handsStarting=false,handsReadPreference=false;
 const handsButton=document.createElement('button');
 handsButton.type='button';handsButton.id='hands-free';handsButton.className='primary';handsButton.textContent='Start talking';handsButton.setAttribute('aria-describedby','hands-help');
@@ -55,7 +88,8 @@ function nextHandsTurn(){
 }
 function startHandsFree(){
  if(handsFree){endHandsFree('Hands-free conversation ended.',true);return;}
- if(busy||!Speech||!('speechSynthesis' in window))return;
+ if(busy||!Speech)return;
+ primeCloudAudio();
  handsFree=true;handsReadPreference=$('read-aloud').checked;$('read-aloud').checked=true;
  handsButton.textContent='End conversation';
  // Avoid VoiceOver announcements becoming microphone input; the tone signals listening.
@@ -77,10 +111,15 @@ window.addEventListener('pagehide',()=>endHandsFree('',true));
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&handsFree){event.preventDefault();event.stopImmediatePropagation();endHandsFree('Hands-free conversation ended.',true);handsButton.focus();}},true);
 
 function replySpeech(data){const text=String(data?.text||'');const titles=(data?.results||[]).map(x=>String(x?.title||'').trim()).filter(x=>x&&!text.toLowerCase().includes(x.toLowerCase())).slice(0,5);return [text,...(titles.length?['Results: '+titles.join('; ')+'.']:[])].join(' ');}
-function silence(){if(isCue())$('audio').pause();if(!$('greeting-audio').paused)$('greeting-audio').pause();clearTimeout(speechTimer);spokenUtterance=null;if('speechSynthesis'in window&&(window.speechSynthesis.speaking||window.speechSynthesis.pending))window.speechSynthesis.cancel()}
+function silence(){stopCloud();if(isCue())$('audio').pause();if(!$('greeting-audio').paused)$('greeting-audio').pause();clearTimeout(speechTimer);spokenUtterance=null;if('speechSynthesis'in window&&(window.speechSynthesis.speaking||window.speechSynthesis.pending))window.speechSynthesis.cancel()}
 function read(text,explicit=false){
  if(!explicit&&!$('read-aloud').checked)return;
- if(!('speechSynthesis'in window)){ $('voice-status').textContent='Spoken output is unavailable in this browser. Your screen reader can read the greeting and answers.';return; }
+ if(lastCloudAudio&&text===lastCloudText){silence();if(explicit){voiceInput?.abort();if(selected&&(!$('audio').paused||spotifyActive))pause();}else if(!$('audio').paused||spotifyActive)return;cloudRead(text,explicit);return;}
+ readNative(text,explicit);
+}
+function readNative(text,explicit=false){
+ if(!explicit&&!$('read-aloud').checked)return;
+ if(!('speechSynthesis'in window)){ $('voice-status').textContent='Spoken output is unavailable in this browser. Your screen reader can read the greeting and answers.';if(handsFree)endHandsFree('Spoken output unavailable. Please use the text answer.');return; }
  if(!text){if(handsFree)endHandsFree('No spoken answer was available.');return;}
  silence();if(explicit){voiceInput?.abort();if(selected&&(!$('audio').paused||spotifyActive))pause();}else if(!$('audio').paused||spotifyActive)return;
  
@@ -113,20 +152,20 @@ function setTrackDestination(item){
 function setPodcastLink(item){$('track-link').textContent=item.preview?'Listen to the full episode on Spotify':item.category==='radio_podcast'?'Open Radio Podcast on Spotify':item.category==='experience'?'Open Experience on Spotify':'Official page';}
 function navigate(url){url=safeURL(url);if(!url){status('This destination is not approved.');return}stop();if(embedded){window.parent.postMessage({type:'etib:navigate',url},parentOrigin);status('Opening the requested destination.')}else location.assign(url)}
 async function send(message,{typed=false,fromHands=false}={}){if(busy)return;if(handsFree&&!fromHands)endHandsFree('Hands-free conversation ended.');const result=$('response');message=message.trim().replace(/\bpod\s+cast\b/gi,'podcast');if(!message)return;const command=message.toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();if(handsFree&&/^(please )?(end (the )?conversation|stop listening|stop voice mode|end hands free conversation|exit voice mode|goodbye)( please)?$/.test(command)){endHandsFree('Hands-free conversation ended.');return;}if(handsFree&&/^(please )?(play|listen|pause|stop|resume|unpause|open|take me there)\b/.test(command))endHandsFree('Hands-free conversation ended.');if(/^(please )?(pause|stop|resume|unpause|play)( (it|audio|the radio|the podcast|the episode|the music))?( please)?$/.test(command)&&(!/^(please )?play\b/.test(command)||selected)){voiceInput?.abort();$('error').textContent='';$('response').hidden=true;$('answer').textContent='';$('results').replaceChildren();if(command.includes('pause')&&!command.includes('unpause'))pause();else if(command.includes('stop'))stop();else{if(selected&&!$('audio').getAttribute('src'))$('audio').src=selected.media;await play()}requestInput.value='';$('voice-status').textContent='Ready.';return}if(radioItem&&/\b(play|listen|start)\b/.test(command)&&/\bradio\b/.test(command)&&!/\b(podcast|pod|spotify)\b/.test(command)&&!command.replace(/\b(please|play|listen|to|the|a|start|latest|newest|even|though|i|am|m|im|blind|etib|e|t|b|radio|station|it)\b/g,'').trim()){voiceInput?.abort();$('error').textContent='';$('response').hidden=true;$('answer').textContent='';$('results').replaceChildren();await load(radioItem);requestInput.value='';$('voice-status').textContent='Ready.';return}const cached=latestAudio[/\bexperience\b/.test(command)?'experience':/\bradio\b/.test(command)&&/\bpodcast\b/.test(command)?'radio_podcast':''];if(cached&&Date.now()-latestAudioAt<300000&&/\b(play|listen)\b/.test(command)&&!command.replace(/\b(please|play|listen|to|the|latest|newest|even|though|i|m|im|blind|etib|radio|experience|podcast|episode)\b/g,'').trim()){voiceInput?.abort();$('error').textContent='';$('response').hidden=true;await load(cached);requestInput.value='';$('voice-status').textContent='Ready.';return}archiveTurn();currentQuestion.textContent='You: '+message;busy=true;voiceInput?.abort();voiceInput?.setBusy(true);controller=new AbortController();const timer=setTimeout(()=>controller?.abort(),45000);$('cancel-request').hidden=false;$('error').textContent='';$('response').hidden=true;$('answer').textContent='';$('results').replaceChildren();$('response').setAttribute('aria-busy','true');status('Opening…');silence();
-try{const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,session,enhanced_ai:!!$('enhanced-ai')?.checked}),signal:controller.signal});const data=await response.json();if(!response.ok)throw new Error(data.error||'This request could not be completed.');session=data.session||{};$('answer').textContent=data.text;if(data.text&&!data.action)lastTurn={question:message,answer:String(data.text)};$('results').replaceChildren(...(data.results||[]).map(resultCard));$('response').hidden=!!data.action&&['play','spotify','pause','resume','stop'].includes(data.action.type)&&data.action.item?.category!=='blind_history';$('read-answer').hidden=false;status('Ready.');const a=data.action;if(a&&handsFree)endHandsFree('Hands-free conversation ended for this action.');if(!a||a.type==='navigate'){stop();selected=null;$('player').hidden=true;}lastSpokenAnswer=replySpeech(data);if(!a||!['play','spotify','resume','pause','stop','identify'].includes(a.type))read(lastSpokenAnswer);if(a?.type==='play')await load(a.item,a.queue);if(a?.type==='spotify'){if(a.item?.media)await load(a.item);else spotify(a.item);}if(a?.type==='pause')pause();if(a?.type==='resume'){if(selected?.provider==='spotify'&&!selected?.media&&!spotifyActive){spotify(selected)}else{if(selected&&!$('audio').getAttribute('src'))$('audio').src=selected.media;void play()}}if(a?.type==='stop')stop();if(a?.type==='identify'){$('answer').textContent=selected?spotifyActive?'Selected in Spotify: '+selected.title+'. Playback is controlled inside the Spotify player.':($('audio').getAttribute('src')?$('audio').ended?'Finished: ':$('audio').paused?'Paused: ':'Playing: ':'Stopped: ')+selected.title+(selected.preview?' — preview':''):'Nothing is playing.';lastSpokenAnswer=$('answer').textContent;read(lastSpokenAnswer)}if(a?.type==='navigate')navigate(a.url);
+try{const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,session,enhanced_ai:!!$('enhanced-ai')?.checked,voice_reply:!!$('read-aloud').checked}),signal:controller.signal});const data=await response.json();if(!response.ok)throw new Error(data.error||'This request could not be completed.');session=data.session||{};$('answer').textContent=data.text;if(data.text&&!data.action)lastTurn={question:message,answer:String(data.text)};$('results').replaceChildren(...(data.results||[]).map(resultCard));$('response').hidden=!!data.action&&['play','spotify','pause','resume','stop'].includes(data.action.type)&&data.action.item?.category!=='blind_history';$('read-answer').hidden=false;status('Ready.');const a=data.action;if(a&&handsFree)endHandsFree('Hands-free conversation ended for this action.');if(!a||a.type==='navigate'){stop();selected=null;$('player').hidden=true;}lastCloudAudio=typeof data.voice_audio==='string'?data.voice_audio:'';lastCloudText=lastCloudAudio?data.voice_text:'';lastSpokenAnswer=lastCloudAudio?lastCloudText:replySpeech(data);if(!a||!['play','spotify','resume','pause','stop','identify'].includes(a.type))read(lastSpokenAnswer);if(a?.type==='play')await load(a.item,a.queue);if(a?.type==='spotify'){if(a.item?.media)await load(a.item);else spotify(a.item);}if(a?.type==='pause')pause();if(a?.type==='resume'){if(selected?.provider==='spotify'&&!selected?.media&&!spotifyActive){spotify(selected)}else{if(selected&&!$('audio').getAttribute('src'))$('audio').src=selected.media;void play()}}if(a?.type==='stop')stop();if(a?.type==='identify'){$('answer').textContent=selected?spotifyActive?'Selected in Spotify: '+selected.title+'. Playback is controlled inside the Spotify player.':($('audio').getAttribute('src')?$('audio').ended?'Finished: ':$('audio').paused?'Paused: ':'Playing: ':'Stopped: ')+selected.title+(selected.preview?' — preview':''):'Nothing is playing.';lastSpokenAnswer=$('answer').textContent;read(lastSpokenAnswer)}if(a?.type==='navigate')navigate(a.url);
 }catch(e){if(handsFree)endHandsFree('Hands-free conversation ended because the request failed.');$('error').textContent=e.name==='AbortError'?'Request canceled or timed out. Try again.':'Could not retrieve an answer. '+e.message;status('Ready to try again.');requestInput.focus()}finally{clearTimeout(timer);busy=false;voiceInput?.setBusy(false);controller=null;$('cancel-request').hidden=true;$('response').removeAttribute('aria-busy');requestInput.value='';if(!$('error').textContent&&!spokenUtterance)$('voice-status').textContent='Ready.';if(!handsFree&&document.activeElement!==$('play')){if(!result.hidden&&!$('error').textContent)$('response-heading').focus();else if(typed)$('fallback-request').focus();else primaryVoiceControl().focus();}}}
 document.querySelectorAll('[data-question]').forEach(button=>button.addEventListener('click',()=>{voiceInput?.abort();prepareListeningCue();send(button.dataset.question)}));
 $('cancel-request').addEventListener('click',()=>controller?.abort());$('play').addEventListener('click',()=>{if(selected?.provider==='spotify'&&!selected?.media&&!spotifyActive){spotify(selected);return}if(selected&&!$('audio').getAttribute('src'))$('audio').src=selected.media;play()});$('pause').addEventListener('click',pause);$('stop').addEventListener('click',stop);$('silence').addEventListener('click',()=>{silence();$('voice-status').textContent='Spoken message stopped.'});$('read-aloud').addEventListener('change',()=>{if(handsFree&&!$('read-aloud').checked){endHandsFree('Hands-free conversation ended.',true);$('read-aloud').checked=false;}if(!$('read-aloud').checked)silence();else if($('answer').textContent)read(lastSpokenAnswer||$('answer').textContent,true)});$('clear').addEventListener('click',()=>{controller?.abort();stop();session={};lastTurn=null;chatHistory.replaceChildren();chatHistory.hidden=true;currentQuestion.textContent='';selected=null;$('results').replaceChildren();$('answer').textContent='';$('response').hidden=true;$('read-answer').hidden=true;$('player').hidden=true;status('Conversation cleared.');requestInput.focus()});
 $('audio').addEventListener('playing',()=>{if(isCue())return;$('media-status').textContent='Playing: '+$('track').textContent});$('audio').addEventListener('pause',()=>{if(isCue())return;if(selected&&!$('audio').ended&&$('audio').getAttribute('src'))$('media-status').textContent='Paused: '+$('track').textContent});$('audio').addEventListener('ended',()=>{if(isCue()||!selected||$('audio').getAttribute('src')!==safeURL(selected.media,true))return;if(advanceQueue())return;$('media-status').textContent=(selected.category==='seen'?'Playlist finished: ':'Finished: ')+$('track').textContent});$('audio').addEventListener('error',()=>{if(isCue())return;if(selected?.category==='seen'&&$('audio').getAttribute('src')===safeURL(selected.media,true)&&advanceQueue())return;if(selected?.preview_media&&!selected.preview){const item={...selected,media:selected.preview_media,preview:true};void load(item);return}if(selected&&$('audio').getAttribute('src')){$('media-status').textContent='Audio could not be loaded. Select Play to retry, or open Spotify.';$('play').focus()}});
 const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
 const listeningTone=createListeningTone(window.AudioContext||window.webkitAudioContext);
-const canHandsFree=!!Speech&&'speechSynthesis' in window;
+const canHandsFree=!!Speech;
 if(!canHandsFree){handsButton.hidden=true;handsHelp.textContent='Select Speak now, then speak after the tone.';}
 // Keep one visible microphone control. If the browser cannot do hands-free, keep the single-turn control instead.
 const options=$('player-options').querySelector('details');
 if(options){const backup=document.createElement('div');backup.className='controls voice-controls';backup.setAttribute('role','group');backup.setAttribute('aria-label','Alternative microphone controls');if(canHandsFree)backup.append($('speak'));if(Speech)backup.append($('online-speak'));if(backup.children.length)options.querySelector('summary').after(backup);const readSetting=$('read-aloud').closest('label');const aiSetting=$('enhanced-ai').closest('label');if(readSetting&&aiSetting){options.append(aiSetting,readSetting);$('ai-privacy').textContent='Enhanced AI uses Cloudflare. Please don’t share sensitive details. Change AI and voice settings in Help and options.';}}
 const sharedVoice={feedback:handsFeedback,onRequest:message=>{requestInput.value=message;send(message,{fromHands:handsFree})},onListening:()=>listeningTone.play(),onRelease:()=>listeningTone.cancel(),onUnavailable:()=>{$('fallback-request').focus()}};
-const beforeVoice=()=>{listeningTone.arm();const audio=$('audio');const wasPlaying=!audio.paused||!$('greeting-audio').paused||!!window.speechSynthesis?.speaking;silence();if(!audio.paused){audio.pause();if(selected)$('media-status').textContent='Paused: '+selected.title}return wasPlaying&&window.webkitSpeechRecognition?400:0};
+const beforeVoice=()=>{primeCloudAudio();listeningTone.arm();const audio=$('audio');const wasPlaying=!audio.paused||!$('greeting-audio').paused||!!window.speechSynthesis?.speaking||!!cloudToken;silence();if(!audio.paused){audio.pause();if(selected)$('media-status').textContent='Paused: '+selected.title}return wasPlaying&&window.webkitSpeechRecognition?400:0};
 if(Speech){
  let device,online;
  $('online-speak').hidden=false;
@@ -139,9 +178,9 @@ if(Speech){
 $('greet').addEventListener('click',()=>{voiceInput?.abort();silence();if(selected&&(!$('audio').paused||spotifyActive))pause();const audio=$('greeting-audio');audio.hidden=false;audio.currentTime=0;audio.play().catch(()=>{$('voice-status').textContent='Greeting playback could not start. Use Play in the greeting audio controls, or check your device volume.';audio.focus()})});
 $('greeting-audio').addEventListener('playing',()=>{$('voice-status').textContent='Playing greeting. Use Stop spoken response to stop.'});
 $('greeting-audio').addEventListener('ended',()=>{$('voice-status').textContent='Greeting finished. Select Speak now to tell ETIB what to open or play.'});
-$('read-answer').addEventListener('click',()=>read(lastSpokenAnswer||$('answer').textContent,true));
+$('read-answer').addEventListener('click',()=>{primeCloudAudio();read(lastSpokenAnswer||$('answer').textContent,true)});
 if('speechSynthesis'in window)window.speechSynthesis.getVoices();
-else{$('read-aloud').disabled=true;$('read-answer').disabled=true;$('silence').hidden=true;}
+
 const allowedParents=new Set([location.origin,'https://eventhoughimblind.com','https://eventhoughimblind.wordpress.com']);
 window.addEventListener('message',e=>{if(!allowedParents.has(e.origin)||e.source!==window.parent)return;if(e.data?.type==='etib:initialize'){embedded=true;parentOrigin=e.origin;$('close').hidden=false;requestInput.focus()}if(e.data?.type==='etib:typed'&&embedded&&e.origin===parentOrigin&&typeof e.data.message==='string'&&e.data.message.length<=1000){
  void send(e.data.message,{typed:true});return;

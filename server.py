@@ -450,7 +450,7 @@ def organization_answer(q):
     if re.search(r'\b(?:what|how|can|do|where)\b',q) and re.search(r'\b(?:book|schedule|arrange|request|be on|appear on|get on)\b',q) and re.search(r'\b(?:interview|meeting|call|conversation|podcast|show|speaking engagement)\b',q):
         return info('To request an interview, collaboration, speaking engagement or partnership conversation, contact ETIB at etib@eventhoughimblind.com or use the official Join ETIB page. For podcast guest inquiries, the show pages also list eventhoughimblind@gmail.com. ETIB will confirm availability and details directly.','join')
     if re.fullmatch(r'(?:what podcasts do you (?:have|offer)|what (?:are|is) (?:your|the|etib s) (?:podcasts|shows)|what (?:podcasts|shows) (?:does etib (?:have|offer)|are available))',q):
-        return info('ETIB’s three shows are the Even Though I’m Blind Experience, ETIB Radio Podcast and Blind History Revealed.','experience','radio_podcast','blind_history')
+        return info('ETIB offers three podcasts: the Even Though I’m Blind Experience, hosted by Cazerny Bussey; the ETIB Radio Podcast, hosted by Ariana Dewberry with co-host Cazerny Bussey; and Blind History Revealed, hosted and narrated by Be-Asia Gray.','experience','radio_podcast','blind_history')
     if re.search(r'\b(?:difference|compare|different)\b',q) and re.search(r'\bradio\b',q) and re.search(r'\bexperience\b',q):
         return info('ETIB Radio is a music station highlighting blind and visually impaired artists and independent talent. The Radio Podcast focuses on artists, creativity and conversations. The Experience interviews blind and visually impaired people and shares lived experience, advocacy and community stories.','radio','radio_podcast','experience')
     if re.search(r'\b(?:lost (?:my|their|his|her) (?:sight|vision)|newly blind|recently blind|adjusting to (?:blindness|vision loss|sight loss))\b',q):
@@ -750,6 +750,8 @@ def ai_enhance(message,session,base,enabled):
         return base
     q=norm(message)
     if services_overview(q):return base
+    # A complete verified show overview already includes every platform; do not duplicate cards or alter credits.
+    if len(base.get('results',[]))==3 and {x.get('id') for x in base['results']}==set(PODCAST_PLATFORMS) and not base.get('action'):return base
     if base.get('results') and base['results'][0].get('id') in PODCAST_PLATFORMS and re.search(r'\b(?:who hosts?|who is (?:the )?(?:co )?host|who are (?:the )?hosts|who (?:presents|narrates)|host of|hosts of|narrator of)\b',q):return base
     if any(x.get('category')=='podcast-platform' for x in base.get('results',[])):return base
     if re.search(r'\b(?:medical|diagnos|prescrib|tax|deduct|legal|refund|payment|guarantee|privacy|microphone|recordings|submission status|suicid|emergency)\w*\b',q):return base

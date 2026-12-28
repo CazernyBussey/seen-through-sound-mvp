@@ -132,6 +132,7 @@ PODCAST_PLATFORMS={
     'blind_history': {
         'Spotify': 'https://open.spotify.com/show/4Glh4oWGlPMgWTapBb4y6m',
         'YouTube': 'https://youtube.com/playlist?list=PLJfgOe_w2I9c',
+        'Apple Podcasts': 'https://podcasts.apple.com/us/podcast/blind-history-revealed/id6852061118',
     },
 }
 

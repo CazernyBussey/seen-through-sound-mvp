@@ -8,7 +8,7 @@
       "etib",
       "home"
     ],
-    "description": "Even Though I’m Blind, Inc. (ETIB) is a nonprofit organization advancing advocacy, accessible media, creativity, education, resources, community connection, visibility and opportunity for blind and visually impaired people.",
+    "description": "Even Though I’m Blind, Inc. (ETIB) is a registered 501(c)(3) nonprofit advancing advocacy, accessible media, creativity, education, resources, community connection, visibility and opportunity for blind and visually impaired people. ETIB amplifies voices, reshapes narratives, highlights creators and leaders, and connects people with resources and opportunities.",
     "url": "https://eventhoughimblind.com/",
     "category": "project",
     "owner": "etib",
@@ -27,7 +27,7 @@
       "services",
       "about"
     ],
-    "description": "ETIB amplifies voices, expands access, spotlights talent, and connects people with opportunity.",
+    "description": "ETIB is a nonprofit ecosystem that advances dignity, accessibility, inclusion, representation, creativity, education and opportunity through storytelling, technology, media and community partnerships. It welcomes blind and visually impaired people, creators, students, families, educators, allies, businesses, donors and advocates.",
     "url": "https://eventhoughimblind.com/about-us/",
     "category": "project",
     "owner": "etib",
@@ -49,7 +49,7 @@
       "station",
       "radio"
     ],
-    "description": "Listen to ETIB Radio, featuring blind and visually impaired artists and independent talent.",
+    "description": "ETIB Radio is an official live music and programming stream highlighting blind and visually impaired artists, independent talent, creators and community voices. Music can be submitted for consideration; airplay is not guaranteed.",
     "url": "https://eventhoughimblind.com/even-though-im-blind-radio/",
     "category": "media",
     "owner": "etib",
@@ -68,7 +68,7 @@
       "etib radio podcast",
       "radio podcast"
     ],
-    "description": "ETIB Radio Podcast features interviews with artists, hosted by Ariana Dewberry with co-host Cazerny Bussey.",
+    "description": "Hosted by Ariana Dewberry with co-host Cazerny Bussey, the ETIB Radio Podcast features conversations with artists, creators, entrepreneurs, advocates and leaders about music, creative work, culture, accessibility, community, personal journeys and opportunity. It is separate from the live radio station and the Experience.",
     "url": "https://open.spotify.com/show/6302Iby2KZMf4MWYq2sr16",
     "category": "media",
     "owner": "etib",
@@ -87,7 +87,7 @@
       "etib experience",
       "experience"
     ],
-    "description": "Conversations amplifying the voices and lived experiences of blind and visually impaired people.",
+    "description": "The Even Though I’m Blind Experience Podcast shares lived experiences, perspectives, personal journeys, leadership, advocacy and community stories that inform, inspire and challenge misconceptions. It is distinct from the ETIB Radio Podcast.",
     "url": "https://eventhoughimblind.com/even-though-im-blind-experience/",
     "category": "media",
     "owner": "etib",
@@ -111,7 +111,7 @@
       "seen through sound",
       "encouragement"
     ],
-    "description": "Hear published messages of hope, strength, and encouragement.",
+    "description": "Seen Through Sound is an accessible audio encouragement initiative sharing published community voices and messages of hope, strength, resilience, encouragement and connection. Listeners can listen to messages and submit their own through the recording page.",
     "url": "https://cazernybussey.github.io/seen-through-sound-mvp/playlist.html",
     "category": "media",
     "owner": "etib",
@@ -129,7 +129,7 @@
       "directory",
       "resources"
     ],
-    "description": "Discover businesses and services owned by or serving blind and visually impaired people.",
+    "description": "Community Connect helps people discover businesses owned by blind or visually impaired people, businesses serving the community, accessibility-related services and community resources. ETIB does not process third-party payments or guarantee a provider’s services, pricing or availability.",
     "url": "https://etib-community-connect-1.onrender.com/index.html",
     "category": "project",
     "owner": "etib",
@@ -147,7 +147,7 @@
       "calendar",
       "events"
     ],
-    "description": "Find confirmed public dates and event details. Times and locations still being confirmed remain marked to be determined.",
+    "description": "ETIB’s official events calendar shares public dates and details for programs, workshops, gatherings, conversations and community experiences. Confirm event-specific logistics with ETIB when details are not published.",
     "url": "https://eventhoughimblind.com/even-though-im-blind-events-calendar/",
     "category": "project",
     "owner": "etib",
@@ -157,6 +157,25 @@
     "verification": "Current ETIB website or linked official public source"
   },
   {
+    "id": "coverage",
+    "name": "Media and Event Coverage",
+    "aliases": [
+      "media and event coverage",
+      "media coverage",
+      "event coverage",
+      "watch our coverage",
+      "book etib for event coverage"
+    ],
+    "description": "ETIB produces on-location event coverage, interviews, behind-the-scenes video features, community stories and accessibility technology demonstrations. Book a 30-minute conversation to discuss event details and availability; coverage is not guaranteed and on-location coverage does not automatically mean livestreaming.",
+    "url": "https://eventhoughimblind.com/media-and-event-coverage/",
+    "category": "project",
+    "owner": "etib",
+    "external": false,
+    "action_type": "navigation",
+    "last_verified": "2026-12-27",
+    "verification": "Official ETIB page and original published Zapier directive."
+  },
+  {
     "id": "blog",
     "name": "ETIB Blog",
     "aliases": [
@@ -164,7 +183,7 @@
       "articles",
       "blog"
     ],
-    "description": "Read ETIB community stories, resources, insights, advocacy, and updates.",
+    "description": "ETIB Blog features community stories, resources, advocacy perspectives, accessibility information, technology, events, products and services relevant to the community, organizations, initiatives and nonprofit updates.",
     "url": "https://eventhoughimblind.com/etib-blog/",
     "category": "project",
     "owner": "etib",
@@ -182,7 +201,7 @@
       "donation",
       "donate"
     ],
-    "description": "Open ETIB’s donation page to review and choose how you wish to contribute.",
+    "description": "Donations support ETIB’s nonprofit mission, accessible media, advocacy, education, community initiatives, resources and creator opportunities. Use the official donation page; contact ETIB directly for receipts or donation processing questions.",
     "url": "https://donorbox.org/donate-to-etib-even-though-i-m-blind-inc",
     "category": "participation",
     "owner": "etib",
@@ -204,7 +223,7 @@
       "sponsor",
       "join"
     ],
-    "description": "Connect with ETIB to participate, volunteer, or discuss partnerships and sponsorships.",
+    "description": "Connect with ETIB to participate, volunteer, collaborate, or discuss mission-aligned partnerships and sponsorship. ETIB welcomes creators, nonprofits, businesses, educators, accessibility and technology organizations, media and community groups. Contact ETIB directly for commitments, pricing and eligibility.",
     "url": "https://eventhoughimblind.com/join-us/",
     "category": "participation",
     "owner": "etib",
@@ -253,7 +272,7 @@
       "newsletter",
       "etib news"
     ],
-    "description": "Sign up for ETIB news and updates.",
+    "description": "Sign up for ETIB’s nonprofit news, programs, opportunities, events, accessible media and community updates.",
     "url": "https://eventhoughimblind.us22.list-manage.com/subscribe?id=71cc3709da&u=aa9a51fa8835cd104e204b56a",
     "category": "participation",
     "owner": "etib",
@@ -668,7 +687,7 @@
       "etib booking",
       "meet with etib"
     ],
-    "description": "Choose an available time on ETIB’s public booking page.",
+    "description": "Schedule a 30-minute conversation about event coverage, collaborations or partnership needs. A scheduled conversation is not confirmed coverage or a commitment on availability, travel, pricing or deliverables.",
     "url": "https://calendly.com/eventhoughimblind/30min",
     "category": "contact",
     "owner": "etib",
@@ -684,7 +703,7 @@
       "blind history revealed",
       "blind history"
     ],
-    "description": "Blind History Revealed explores blind and visually impaired history with host and narrator Be-Asia Gray; executive producer Cazerny Bussey.",
+    "description": "Blind History Revealed is ETIB’s series exploring blind and visually impaired history with host and narrator Be-Asia Gray and executive producer Cazerny Bussey. It is distinct from the Experience and Radio Podcast.",
     "url": "https://eventhoughimblind.com/blind-history-revealed/",
     "category": "podcast",
     "owner": "etib",

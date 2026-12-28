@@ -12,3 +12,6 @@
 #response-heading{scroll-margin-block:1rem}
 
 header{flex-wrap:wrap}.return-link{font-weight:650;display:inline-flex;align-items:center;min-height:48px;padding:.4rem}.preferences{margin-top:1rem}.quick{margin:.5rem 0 1rem}#voice-status{color:var(--muted);font-size:.9375rem;margin:.75rem 0}#player-options{margin-top:1.5rem}#fallback-form{margin:.75rem 0;max-width:none}#fallback-form button{min-height:48px}#fallback-request{font-size:1.0625rem}body{padding-bottom:env(safe-area-inset-bottom,0px)}
+
+#voice-status:empty{margin:0;padding:0;min-height:0}
+.preferences:empty{display:none}

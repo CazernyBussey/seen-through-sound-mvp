@@ -170,15 +170,36 @@ def history_episodes(pages):
     return sorted(episodes,key=lambda item:item['number'],reverse=True)
 
 
+HISTORY_FEED='https://anchor.fm/s/1190540f0/podcast/rss'
 def load_blind_history():
-    wp=source('wp')
-    if not wp['live']:
-        raise ValueError('Blind History Revealed index could not be refreshed')
-    episodes=history_episodes(wp['items'])
+    # Prefer the full public episode enclosure, as for the other ETIB podcasts.
+    try:
+        episodes=load_podcast_feed(HISTORY_FEED,'blind_history',PODCAST_PLATFORMS['blind_history']['Spotify'])
+    except Exception:
+        episodes=[]
+    try:
+        wp=source('wp')
+        published=history_episodes(wp['items'])
+    except Exception:
+        published=[]
     if not episodes:
-        raise ValueError('No published Blind History Revealed episodes found')
+        if published:return published
+        raise ValueError('No Blind History Revealed episodes found')
+    def title_key(value):
+        return norm(re.sub(r'^episode\s+\d+\s*[:.\-–—]?\s*','',value,flags=re.I))
+    for item in episodes:
+        title=item['title']
+        number=re.match(r'^episode\s+(\d+)\b',title,re.I)
+        match=next((x for x in published if (number and x['number']==int(number[1])) or title_key(x['title'])==title_key(title)),None)
+        if match:
+            item.update(id=match['id'],number=match['number'],url=match['url'],video_url=match.get('video_url',''))
+            if match.get('spotify_url'):item['spotify_url']=match['spotify_url']
+        else:
+            # Retain unnumbered specials and public feed episodes without a matching article.
+            import hashlib
+            item['id']='blind_history-feed-'+hashlib.sha256((title+item['date']).encode()).hexdigest()[:16]
+            if number:item['number']=int(number[1])
     return episodes
-
 
 def show_card(kind,choose=False):
     record=next(item for item in REGISTRY if item['id']==kind)
@@ -327,6 +348,15 @@ def resolve(q):
             if ' '+a+' ' in n:choices.append((len(a),r));break
     return max(choices,key=lambda x:x[0])[1] if choices else None
 
+# The overview is a curated verified inventory, not a model-selected sampling.
+def services_overview(q):
+    org=r'(?:etib|e t i b|even though (?:i m|im|i am) blind(?: inc(?:orporated)?)?|(?:this|the|your) (?:organization|nonprofit|company|platform))'
+    thing=r'(?:programs?|services?|resources?|offerings?)'
+    person=r'(?:you|they|we|y all|'+org+r')'
+    q=re.sub(r'^(?:please|can you|could you|would you) ', '',q)
+    q=re.sub(r' please$', '',q)
+    return bool(re.fullmatch(r'(?:what (?:does '+org+r' (?:offer|provide)|do (?:you|they|we|y all) (?:offer|provide|do))|what (?:kind(?:s)? of |types? of )?'+thing+r' (?:(?:do|does) )?'+person+r' (?:have|offer|provide|run)|what '+thing+r' are (?:available|offered|provided)(?: by '+org+r')?|what are (?:your|their|the|etib s|our) '+thing+r'(?: (?:you|they) (?:offer|provide))?|which '+thing+r' (?:(?:do|does) )?'+person+r' (?:have|offer|provide|run)|(?:list|show(?: me)?|tell me about) (?:the |your |their |etib |our )?'+thing+r'|(?:etib )?'+thing+r')',q))
+
 # Public, verified organizational answers. Keep these separate from playback and directory search.
 def organization_answer(q):
     by_id={r['id']:r for r in REGISTRY}
@@ -352,8 +382,12 @@ def organization_answer(q):
         return info('Cazerny Bussey founded Even Though I’m Blind, Inc. He is a Brooklyn-born recording artist, songwriter, producer, author, entrepreneur, speaker, advocate and father.','cazerny','about')
     if re.fullmatch(r'(?:who (?:does '+org+r' (?:serve|help)|do you (?:serve|help))|who (?:is|are) '+org+r' (?:for|serving)|who can (?:participate|join))',q):
         return info('ETIB centers blind and visually impaired individuals, and also welcomes families, caregivers, artists, students, advocates, entrepreneurs, schools, businesses, nonprofits, partners and allies.','about','join')
-    if re.fullmatch(r'(?:what (?:does '+org+r' (?:offer|provide)|do you (?:offer|provide|do)|(?:programs|services|resources) (?:does '+org+r' (?:have|offer|provide)|do you (?:have|offer|provide)|are available))|(?:list|show|tell me about) (?:your |etib )?(?:programs|services|resources)|(?:etib )?(?:programs|services|resources))',q):
-        return info('ETIB offers radio, the Radio Podcast, the Experience Podcast, Blind History Revealed, community stories and media coverage, the Community Connect Directory and Seen Through Sound encouragement messages. It also builds partnerships and educational opportunities.','radio','radio_podcast','experience','blind_history','directory','seen','blog',extra=({'id':'coverage','title':'Media and Event Coverage','url':'https://eventhoughimblind.com/media-and-event-coverage/'},))
+    if services_overview(q):
+        text=('Even Though I’m Blind offers ETIB Radio, the live radio station; the Even Though I’m Blind Radio Podcast, hosted by Ariana Dewberry and co-hosted by Cazerny Bussey; the ETIB Experience Podcast; Blind History Revealed; the ETIB Blog and community stories; the Community Connect Directory; Seen Through Sound encouragement messages; media and event coverage; and the ETIB events calendar. We also welcome music submissions and mission-aligned partnerships, and offer educational opportunities and community updates.')
+        service_ids=('radio','radio_podcast','experience','blind_history','blog','directory','seen','events','submissions','sponsors','newsletter')
+        items=[show_card(i) if i in PODCAST_PLATFORMS else dict(by_id[i],title=by_id[i]['name']) for i in service_ids]
+        items.insert(7,{'id':'coverage','title':'Media and Event Coverage','url':'https://eventhoughimblind.com/media-and-event-coverage/'})
+        return text,items
     if re.fullmatch(r'(?:how (?:can|do|could) i (?:help|support|join|get involved|volunteer|participate|partner)(?: (?:with )?'+org+r')?|how to (?:help|support|join|get involved|volunteer|participate|partner)(?: (?:with )?'+org+r')?)',q):
         return info('You can support ETIB by joining its community, sharing resources, signing up for updates, discussing a partnership, or making a contribution. Use the official pages to choose your next step.','join','newsletter','sponsors','donate')
     if re.fullmatch(r'(?:how (?:can|do) i (?:contact|reach|connect with) (?:you|'+org+r')|(?:what is|what s) (?:your|etib s|the) (?:email|phone(?: number)?|contact information)|contact(?: etib)?)',q):
@@ -590,7 +624,7 @@ def reply(message,session=None):
         latest=latest_request or q.removeprefix('play ') in {norm(alias) for alias in named['aliases']}
         number=re.search(r'\bepisode\s+(\d+)\b',q) if kind=='blind_history' and not latest else None
         if number:
-            found=[item for item in data['items'] if item['number']==int(number[1])]
+            found=[item for item in data['items'] if item.get('number')==int(number[1])]
         else:
             found=data['items'][:1] if latest else find_podcast_episodes(data['items'],message,named)
         if not found:
@@ -601,7 +635,7 @@ def reply(message,session=None):
         if play and item.get('media'):
             out['session']['playing_id']=item['id']
             action={'type':'spotify' if item.get('preview') else 'play','item':cards([item])[0]}
-        if play and kind=='blind_history' and item.get('spotify_url'):
+        if play and kind=='blind_history' and not item.get('media') and '/episode/' in item.get('spotify_url',''):
             out['session']['playing_id']=item['id']
             action={'type':'spotify','item':dict(cards([item])[0],url=item['spotify_url'])}
         txt=('Latest available episode: ' if latest and data['live'] else 'Episode found: ')+item['title']+'. '+freshness(data)
@@ -681,6 +715,7 @@ def ai_enhance(message,session,base,enabled):
     if not enabled or not token or not re.fullmatch('[0-9a-f]{32}',account) or base.get('action') or base.get('session',{}).get('followup_action') or ai_private_query(message):
         return base
     q=norm(message)
+    if services_overview(q):return base
     if any(x.get('category')=='podcast-platform' for x in base.get('results',[])):return base
     if re.search(r'\b(?:medical|diagnos|prescrib|tax|deduct|legal|refund|payment|guarantee|privacy|microphone|recordings|submission status|suicid|emergency)\w*\b',q):return base
     if not ai_reserve():

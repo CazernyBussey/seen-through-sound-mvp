@@ -1,7 +1,7 @@
 /* One managed microphone session per request. No agent reply is played. */
-function createManagedVoiceInput({Conversation,button,feedback,onRequest,onBeforeListen,onListening,onRelease,onUnavailable}) {
+function createManagedVoiceInput({Conversation,button,feedback,onRequest,onBeforeListen,onListening,onRelease,onUnavailable,idleLabel="Speak now"}) {
  let active=null,busy=false,releasing=Promise.resolve();
- function reset(){button.disabled=busy;button.textContent='Speak now';button.setAttribute('aria-pressed','false');}
+ function reset(){button.disabled=busy;button.textContent=idleLabel;button.setAttribute('aria-pressed','false');}
  function close(a){if(!a.session)return releasing;if(!a.closing)a.closing=Promise.resolve(a.session.endSession()).catch(()=>{});releasing=a.closing;return releasing;}
  function abort(){const a=active;if(!a)return releasing;active=null;a.done=true;clearTimeout(a.timer);onRelease?.();reset();return close(a);}
  async function finish(a,message='',error=''){

@@ -575,6 +575,21 @@ def reply(message,session=None):
     latest_request=bool(re.search(r'\b(latest|newest|recent|current)\b',q))
     podcast_request=bool(re.search(r'\b(episodes?|podcasts?)\b',q))
     watch=bool(re.search(r'\b(watch|youtube|you tube)\b',q))
+    # Resolve a follow-up only from one unambiguous, verified previous show.
+    # Never take a stale session show as the subject of an unrelated or multi-show question.
+    generic_platform_follow=bool(re.fullmatch(r'(?:(?:what|how) about |and |on |can i (?:listen|watch) (?:on|with) |is it (?:available )?on |open |show me )?(?:apple(?: podcasts)?|itunes|i tunes|amazon(?: music)?|spotify|youtube|you tube|iheart(?:radio| radio)?|i heart(?: radio)?)(?: (?:and|or|on) (?:apple(?: podcasts)?|itunes|i tunes|amazon(?: music)?|spotify|youtube|you tube|iheart(?:radio| radio)?|i heart(?: radio)?))*',q))
+    if not kind and prior and (not dest or (dest['id'] in ('about','etib_youtube') and generic_platform_follow)):
+        context_kinds=[]
+        for item in prior:
+            ident=item.get('id','')
+            context_kinds.append(next((key for key in PODCAST_PLATFORMS if ident==key or ident.startswith(key+'-') or item.get('category')==key),None))
+        if context_kinds[0] and all(key==context_kinds[0] for key in context_kinds):
+            previous_kind=context_kinds[0]
+            platform_follow=any(platform_matches(label,q) for label in PODCAST_PLATFORMS[previous_kind])
+            episode_follow=bool(latest_request and re.search(r'\bepisode\b',q) and not re.search(r'\b(?:all|each|every|shows|podcasts|episodes)\b',q))
+            if platform_follow or episode_follow:
+                kind=previous_kind
+                dest=next(x for x in REGISTRY if x['id']==kind)
     if kind:
         selected_platforms=[(label,url) for label,url in PODCAST_PLATFORMS[kind].items() if platform_matches(label,q)]
         if len(selected_platforms)>1:
@@ -588,9 +603,8 @@ def reply(message,session=None):
         video=item[0].get('video_url') if item else None
         url=video or PODCAST_PLATFORMS[kind]['YouTube']
         label='Watch '+item[0]['title']+' on YouTube' if video else 'Open '+dest['name']+' on YouTube'
+        if not video:return answer(label+'.',[platform_card(kind,'YouTube',url)])
         return answer(label+'.',[dict(id=kind+'-video',title=label,url=url,link_label=label)])
-    if not kind and session.get('last_id') in PODCAST_PLATFORMS and any(platform_matches(label,q) for label in PODCAST_PLATFORMS[session['last_id']]):
-        kind=session['last_id'];dest=next(x for x in REGISTRY if x['id']==kind)
     if kind:
         platform=next(((label,url) for label,url in PODCAST_PLATFORMS[kind].items() if platform_matches(label,q)),None)
         if platform:

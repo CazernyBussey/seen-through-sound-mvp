@@ -136,6 +136,15 @@ PODCAST_PLATFORMS={
 }
 
 
+
+def platform_card(kind,label,url):
+    name=next((r['name'] for r in REGISTRY if r['id']==kind),kind)
+    title=name+' on '+label
+    return dict(id=kind+'-platform-'+norm(label).replace(' ','-'),title=title,name=title,url=url,description='Official '+label+' destination for '+name+'.',link_label='Open '+title,category='podcast-platform')
+def platform_matches(label,q):
+    aliases={'Apple Podcasts':r'\b(?:apple(?: podcasts)?|i tunes|itunes)\b','Amazon Music':r'\b(?:amazon(?: music)?)\b','iHeartRadio':r'\b(?:iheart(?:radio| radio)?|i heart(?: radio)?)\b','YouTube':r'\b(?:youtube|you tube)\b'}
+    return bool(re.search(aliases.get(label,r'\b'+re.escape(norm(label))+r'\b'),q))
+
 def page_links(markup):
     return [html.unescape(link) for link in re.findall(r'<a\b[^>]*\bhref\s*=\s*["\x27]([^"\x27]+)',markup,re.I)]
 
@@ -323,6 +332,17 @@ def organization_answer(q):
     by_id={r['id']:r for r in REGISTRY}
     def info(text,*ids,extra=()):
         return text,[dict(by_id[i],title=by_id[i]['name']) for i in ids if i in by_id]+list(extra)
+
+    # Verified ETIB personnel and editorial roles.
+    beasia=bool(re.search(r'\b(?:be asia|beasia)(?: gray)?\b',q))
+    ariana=bool(re.search(r'\b(?:ariana dewberry|ariana|professor blondie)\b',q))
+    if (beasia or ariana) and re.search(r'\b(?:who|what|host|narrat|role|about|does)\w*\b',q):
+        parts=[];ids=[]
+        if beasia:
+            parts.append('Be-Asia Gray is the host and narrator of Blind History Revealed, ETIB’s series about blind and visually impaired history. Cazerny Bussey is its executive producer.');ids.append('blind_history')
+        if ariana:
+            parts.append('Ariana Dewberry is the host of the ETIB Radio Podcast, with Cazerny Bussey as co-host. The show features artists, music, creativity and conversation.');ids.append('radio_podcast')
+        return info(' '.join(parts),*ids)
     org=r'(?:etib|e t i b|even though i m blind(?: inc(?:orporated)?)?|(?:this|the|your) (?:organization|nonprofit|company|platform))'
     if re.fullmatch(r'(?:what is|what s|tell me about|describe|explain|what does) '+org+r'(?: stand for| do| all about)?',q) or re.fullmatch(r'(?:who are you|who are we|what are you|what is this|what is etib about|about etib|etib|e t i b|even though i m blind|what kind of organization is etib)',q):
         return info(by_id['home']['description']+' Founded by Cazerny Bussey, ETIB amplifies voices and connects people with opportunities through media, education, advocacy and community resources.','about','home')
@@ -399,7 +419,7 @@ def followup_records(refs):
         dict(id='seen-record',title='Record an encouragement message',url='https://cazernybussey.github.io/seen-through-sound-mvp/index.html'),
         dict(id='privacy',title='ETIB Privacy Policy',url='https://eventhoughimblind.com/privacy-policy/'),
     ]
-    pool=[dict(x,title=x.get('title') or x.get('name')) for x in REGISTRY]+extra
+    pool=[dict(x,title=x.get('title') or x.get('name')) for x in REGISTRY]+extra+[platform_card(kind,label,url) for kind,platforms in PODCAST_PLATFORMS.items() for label,url in platforms.items()]
     for key in ('wp','directory','experience','radio_podcast','blind_history','seen'):
         data=CACHE.get(key) or SNAPSHOT.get(key,{})
         pool.extend(data.get('items',[]))
@@ -500,8 +520,10 @@ def reply(message,session=None):
         url=video or PODCAST_PLATFORMS[kind]['YouTube']
         label='Watch '+item[0]['title']+' on YouTube' if video else 'Open '+dest['name']+' on YouTube'
         return answer(label+'.',[dict(id=kind+'-video',title=label,url=url,link_label=label)])
+    if not kind and session.get('last_id') in PODCAST_PLATFORMS and any(platform_matches(label,q) for label in PODCAST_PLATFORMS[session['last_id']]):
+        kind=session['last_id'];dest=next(x for x in REGISTRY if x['id']==kind)
     if kind:
-        platform=next(((label,url) for label,url in PODCAST_PLATFORMS[kind].items() if re.search(r'\b'+re.escape(norm(label))+r'\b',q)),None)
+        platform=next(((label,url) for label,url in PODCAST_PLATFORMS[kind].items() if platform_matches(label,q)),None)
         if platform:
             label,url=platform
             if label=='Spotify' and latest_request:
@@ -510,7 +532,7 @@ def reply(message,session=None):
                     url=latest_items[0]['spotify_url']
                     label='Spotify episode'
             title=dest['name']+' on '+label
-            return answer(title+'.',[dict(title=title,url=url,link_label='Open '+title)])
+            return answer(title+'.',[platform_card(kind,label,url)],{'type':'navigate','url':url} if navigation else None)
     if not kind and podcast_request and latest_request and play:
         out['session']['podcast_choice']='play'
         return answer('Which show would you like to play?', [show_card(key,True) for key in PODCAST_PLATFORMS])
@@ -642,6 +664,9 @@ def ai_context(base,session):
     for item in REGISTRY:
         if item.get('id') in ('ai','voice_assistant','cfly_ai'):continue
         records[item['id']]={'id':item['id'],'name':item['name'],'description':item.get('description',''),'url':item['url'],'category':item.get('category','')}
+    for kind,platforms in PODCAST_PLATFORMS.items():
+        for label,url in platforms.items():
+            item=platform_card(kind,label,url);records[item['id']]=item
     prior=followup_records(session.get('followup_refs',[]))
     for item in [*prior,*base.get('results',[])[:8]]:
         ident=item.get('id');url=item.get('url')
@@ -656,13 +681,14 @@ def ai_enhance(message,session,base,enabled):
     if not enabled or not token or not re.fullmatch('[0-9a-f]{32}',account) or base.get('action') or base.get('session',{}).get('followup_action') or ai_private_query(message):
         return base
     q=norm(message)
+    if any(x.get('category')=='podcast-platform' for x in base.get('results',[])):return base
     if re.search(r'\b(?:medical|diagnos|prescrib|tax|deduct|legal|refund|payment|guarantee|privacy|microphone|recordings|submission status|suicid|emergency)\w*\b',q):return base
     if not ai_reserve():
         return dict(base,text=base['text']+' Enhanced AI is temporarily unavailable; this is our verified basic answer.',answer_provider='verified-fallback')
     records,prior=ai_context(base,session)
     data={'question':message[:1000],'recent_verified_topics':prior,'verified_basic_answer':base.get('text','')[:1800],
           'sources':[{'id':x['id'],'name':x['name'],'description':x['description'][:420]} for x in records.values()],
-          'public_facts':'ETIB is a nonprofit founded by Cazerny Bussey, dedicated to accessibility, advocacy, education, media, creativity, resources and opportunity. Contact: etib@eventhoughimblind.com or 910-853-5247. The Leading Global Voice for the Blind and Visually Impaired. Empowering Vision Worldwide. Donation, sponsorship, interviews, music submissions and directory listings are subject to ETIB/provider review; the assistant cannot promise acceptance or availability.'}
+          'public_facts':'ETIB is a nonprofit founded by Cazerny Bussey, dedicated to accessibility, advocacy, education, media, creativity, resources and opportunity. Be-Asia Gray is the host and narrator of Blind History Revealed, executive produced by Cazerny Bussey. Ariana Dewberry is host of ETIB Radio Podcast, with Cazerny Bussey as co-host. Cazerny Bussey is ETIB founder and CEO. Contact: etib@eventhoughimblind.com or 910-853-5247. The Leading Global Voice for the Blind and Visually Impaired. Empowering Vision Worldwide. Donation, sponsorship, interviews, music submissions and directory listings are subject to ETIB/provider review; the assistant cannot promise acceptance or availability.'}
     try:
         body=json.dumps({'messages':[{'role':'system','content':AI_SYSTEM},{'role':'user','content':json.dumps(data,ensure_ascii=False)}],
                          'max_completion_tokens':380,'temperature':0.2,'store':False,'chat_template_kwargs':{'enable_thinking':False},
@@ -682,7 +708,7 @@ def ai_enhance(message,session,base,enabled):
         refs=base.get('session',{}).get('followup_refs',[])
         if chosen:
             originals={x.get('id'):x for x in base.get('results',[])}
-            cards_out=[originals.get(x['id'],dict(x,title=x['name'])) for x in chosen]
+            cards_out=[originals.get(x['id']) or (show_card(x['id']) if x['id'] in PODCAST_PLATFORMS else dict(x,title=x['name'])) for x in chosen]
             refs=[dict(id=x['id'],url=x['url']) for x in chosen]
         out=dict(base,text=answer.strip(),results=cards_out,answer_provider='gemma-4')
         out['session']=dict(base.get('session',{}))

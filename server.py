@@ -376,12 +376,16 @@ def services_overview(q):
 # Public, verified organizational answers. Keep these separate from playback and directory search.
 def participation_intent(q):
     # Distinguish visitor intent from listening, episode searches and general information.
+    if re.fullmatch(r'(?:please )?(?:(?:how (?:can|do|could) i|can i|may i|could i|i (?:want|need) to) (?:call|contact|reach|email|speak (?:to|with)|talk (?:to|with)) (?:you|etib|someone|somebody|a person|a human|a real person|the team|your team|a representative)|(?:what is|what s|give me|tell me) (?:your|the|etib s) (?:email(?: address)?|phone(?: number)?|telephone(?: number)?|contact (?:details|information)))(?: please)?',q):
+        return 'contact'
+    if re.fullmatch(r'(?:how (?:can|do|could) i |how to |i (?:want|need) to )?(?:unsubscribe|opt out|cancel my subscription)(?: please)?',q):
+        return 'unsubscribe_clarify'
     podcast=bool(re.search(r'\b(?:podcasts?|shows?|experience|blind history revealed)\b',q))
-    guest=bool(re.search(r'\b(?:join|be on|appear on|get on|come on|be featured|participate in|apply|be(?:come)? (?:a |an )?guest|guest application|guest appearance|guest inquiry|guest inquiries|book|schedule|request)\b',q))
+    guest=bool(re.search(r'\b(?:join|be on|appear on|get on|come on|be featured|participate in|apply|be(?:come)? (?:a |an )?guest|guest application|guest appearance|guest inquiry|guest inquiries|podcast guest|book|schedule|request)\b',q))
     personal=bool(re.search(r'\b(?:how|can|could|would|want|like|interested|i|me|my|apply|join|guest application|guest inquiries)\b',q))
-    if re.search(r'\b(?:unsubscribe|opt out|remove (?:me|my email)|stop (?:getting|receiving|sending)|cancel (?:my |the )?(?:newsletter|email subscription))\b',q) and re.search(r'\b(?:newsletter|mailing list|email list|emails?|updates|mailchimp)\b',q):
+    if re.search(r'\b(?:unsubscribe|opt out|get off|leave|remove (?:me|my email)|stop (?:getting|receiving|sending)|cancel (?:my |the )?(?:newsletter|email subscription))\b',q) and re.search(r'\b(?:newsletter|mailing list|email list|emails?|updates|mailchimp)\b',q):
         return 'newsletter_unsubscribe'
-    listener=bool(re.search(r'\b(?:listener|audience member|as an? audience|as a fan)\b',q) or (podcast and re.search(r'\b(?:follow|subscribe|subscription|sign up to listen|listen regularly|keep up with)\b',q)))
+    listener=bool(re.search(r'\b(?:listener|audience member|as an? audience|as a fan)\b',q) or (podcast and (re.search(r'\b(?:follow|subscribe|subscription|sign up to listen|listen regularly|keep up with)\b',q) or re.search(r'\b(?:how (?:can|do|could) (?:i|we)|where (?:can|do|could) (?:i|we)) (?:listen|watch|stream)\b',q))))
     if listener and (podcast or re.search(r'\b(?:listener|audience member)\b',q)) and not re.search(r'\b(?:play|latest|newest|unsubscribe|unfollow)\b',q):
         return 'podcast_listener'
     if (podcast and guest and personal and not re.search(r'\b(?:play|listen|watch|latest|newest|episodes? of|subscribe to (?:a |the )?podcast)\b',q)) or re.search(r'\b(?:become a guest|be a guest|be interviewed|guest application|podcast guest inquiries|podcast guest inquiry)\b',q):
@@ -400,6 +404,10 @@ def organization_answer(q):
         return text,[show_card(i) if i in PODCAST_PLATFORMS else dict(by_id[i],title=by_id[i]['name']) for i in ids if i in by_id]+list(extra)
 
     intent=participation_intent(q)
+    if intent=='contact':
+        return info('Contact Even Though I’m Blind at etib@eventhoughimblind.com or call 910-853-5247. You can also schedule a conversation using the booking link.','partnership_booking')
+    if intent=='unsubscribe_clarify':
+        return info('Do you mean the ETIB newsletter or a podcast subscription?')
     if intent=='newsletter_unsubscribe':
         return info('To unsubscribe from the ETIB newsletter, use the unsubscribe link at the bottom of any ETIB newsletter email. If you need help, email etib@eventhoughimblind.com or call 910-853-5247. You do not need to sign up again.')
     if intent=='podcast_listener':
@@ -416,7 +424,7 @@ def organization_answer(q):
     if intent=='newsletter':
         return info('Join ETIB to receive our newsletter with news, programs, opportunities and invitations. Use the Join ETIB page to subscribe; you can also schedule a conversation there.','join','newsletter')
     if intent=='involvement':
-        return info('We would love to hear from you. To get involved with Even Though I’m Blind, email eventhoughimblind@gmail.com and tell us how you would like to participate, call 910-853-5247, or schedule a conversation with ETIB using our booking link. For news and updates, you can also join the ETIB newsletter.','partnership_booking','join')
+        return info('We would love to hear from you. To get involved with Even Though I’m Blind, email etib@eventhoughimblind.com and tell us how you would like to participate, call 910-853-5247, or schedule a conversation with ETIB using our booking link. For news and updates, you can also join the ETIB newsletter.','partnership_booking','join')
 
     # Verified ETIB personnel and editorial roles.
     role_query=bool(re.search(r'\b(?:who hosts?|who is (?:the )?(?:co )?host|who are (?:the )?hosts|who (?:presents|narrates)|(?:who|what) (?:is|are) (?:the )?(?:host|hosts|narrator)|host of|hosts of|narrator of|hosted by whom)\b',q))
@@ -449,7 +457,7 @@ def organization_answer(q):
         items.insert(7,{'id':'coverage','title':'Media and Event Coverage','url':'https://eventhoughimblind.com/media-and-event-coverage/'})
         return text,items
     if re.fullmatch(r'(?:how (?:can|do|could) i (?:help|support|join|get involved|volunteer|participate|partner)(?: (?:with )?'+org+r')?|how to (?:help|support|join|get involved|volunteer|participate|partner)(?: (?:with )?'+org+r')?)',q):
-        return info('You can support ETIB by emailing eventhoughimblind@gmail.com or scheduling a conversation to discuss involvement, partnerships or volunteering. You can also subscribe to ETIB’s newsletter or donate.','partnership_booking','newsletter','sponsors','donate')
+        return info('You can support ETIB by emailing etib@eventhoughimblind.com, calling 910-853-5247 or scheduling a conversation to discuss involvement, partnerships or volunteering. You can also subscribe to ETIB’s newsletter or donate.','partnership_booking','newsletter','sponsors','donate')
     if re.fullmatch(r'(?:how (?:can|do) i (?:contact|reach|connect with) (?:you|'+org+r')|(?:what is|what s) (?:your|etib s|the) (?:email|phone(?: number)?|contact information)|contact(?: etib)?)',q):
         return info('Contact Even Though I’m Blind at etib@eventhoughimblind.com or call 910-853-5247. You can also schedule a conversation using the booking link.','partnership_booking')
     if re.fullmatch(r'(?:how (?:can|do) i (?:donate|make a donation)(?: to '+org+r')?|how to donate(?: to '+org+r')?|(?:donate|donations))',q):
@@ -463,7 +471,7 @@ def organization_answer(q):
         return info('The Leading Global Voice for the Blind and Visually Impaired. Empowering Vision Worldwide.','about')
     if re.search(r'\b(?:w 9|w9|determination letter|official nonprofit documentation|donation receipt|tax receipt|donation refund|refund my donation|donation processing|payment problem|submission status|submission follow up|event logistics|event specific logistics|official records)\b',q):
         return info('Thanks for reaching out. ETIB’s team can help with that request directly. Please email etib@eventhoughimblind.com or call 910-853-5247. Do not share private payment details here.','join')
-    if re.search(r'\b(?:music submission|submit music|submit my music|airplay|my song|my track|music accepted)\b',q) and re.search(r'\b(?:what|how|can|do|does|will|when|guarantee|accepted|submit)\b',q):
+    if re.search(r'\b(?:music submission|submit music|submit my music|submit (?:a|my|our|the) (?:song|track)|get (?:my|our) music played|airplay|my song|my track|music accepted)\b',q) and re.search(r'\b(?:what|how|can|do|does|will|when|guarantee|accepted|submit)\b',q):
         return info('ETIB welcomes music submissions for consideration through its official radio submission form. Submission does not guarantee airplay or acceptance. For submission follow-ups, email etib@eventhoughimblind.com.','submissions')
     if re.search(r'\b(?:directory|community connect|third party|provider|listed business)\b',q) and re.search(r'\b(?:guarantee|endorse|payment|pay for|refund|reliable|certified)\b',q):
         return info('Community Connect helps you discover public listings. ETIB does not guarantee third-party services, endorsements, pricing or availability, and does not process third-party payments. Contact the provider to confirm details.','directory')
@@ -483,8 +491,8 @@ def organization_answer(q):
         return info('Access Information News is ETIB’s first sponsor through a pro bono sponsorship and PWD Media Co-op partnership. Visit the official sponsors page for current information.','sponsors')
     if re.search(r'\b(?:directory|community connect)\b',q) and re.search(r'\b(?:submit|add|list my|register|listing application|get listed)\b',q):
         return info('To request a Community Connect Directory listing, email your business or service information to etib@eventhoughimblind.com for consideration.','directory')
-    if re.search(r'\b(?:what|how|can|do|does|where)\b',q) and re.search(r'\b(?:sponsor|sponsorship|partner|partnership)\b',q) and re.search(r'\b(?:etib|even though i m blind|you|your|business|company|organization)\b',q):
-        return info('ETIB welcomes mission-aligned sponsorships and partnerships supporting accessible media, education, advocacy and community resources. Visit the sponsors page or contact ETIB to discuss a fit; no commitment or price is assumed.','sponsors','join','partnership_booking')
+    if re.search(r'\b(?:what|how|can|do|does|where)\b',q) and re.search(r'\b(?:sponsor|sponsorship|partner|partnership)\b',q) and (re.search(r'\b(?:etib|even though i m blind|you|your|business|company|organization)\b',q) or re.search(r'\b(?:become|be a|get involved as) (?:a )?(?:sponsor|partner)\b',q)):
+        return info('ETIB welcomes mission-aligned sponsorships and partnerships supporting accessible media, education, advocacy and community resources. Visit the sponsors page, email etib@eventhoughimblind.com, or schedule a conversation to discuss a fit; no commitment or price is assumed.','sponsors','partnership_booking')
     if re.search(r'\b(?:book|schedule|request|cover|bring)\b',q) and re.search(r'\b(?:event|coverage|etib media)\b',q):
         return info('Email etib@eventhoughimblind.com with your event date, location, coverage needs and budget, or use the official coverage page to discuss availability. A conversation is not a confirmed coverage booking.','coverage','etib_booking')
     if re.search(r'\b(?:what|how|can|do|does|where)\b',q) and re.search(r'\b(?:media coverage|event coverage|cover my event|cover our event)\b',q):
@@ -604,6 +612,10 @@ def reply(message,session=None):
     if re.fullmatch(r'(please )?(stop|stop (?:it|audio|playing|the radio|the podcast|the episode|the music))',q):return answer('Stop requested.',action={'type':'stop'})
     if any(x in q for x in ['currently playing','what is playing','what s playing','who is this','what am i listening']):return answer('Check the Now playing section for the title and playback state.',action={'type':'identify'})
     if (any(x in q for x in ['donate for me','send money','send email','delete','buy ','purchase','pay ']) or ('submit my' in q and not re.match(r'^(?:how|where|can i|could i|what)\b',q) and ('music' not in q or 'for me' in q))):return answer('I can open an official page for you to review and complete that action yourself. I do not send information, make payments, or change accounts.')
+    # A short unsubscribe follow-up inherits a newsletter topic only when that is unambiguous.
+    if participation_intent(q)=='unsubscribe_clarify' and prior and all(x.get('id') in ('join','newsletter') for x in prior):
+        q='unsubscribe from the ETIB newsletter'
+        q=norm(q)
     faq=organization_answer(q)
     if faq:return answer(*faq)
     if re.fullmatch(r'(?:help|help me|what can i ask|what can you do|how can you help me)',q):return answer('Ask: What is ETIB? What programs do you offer? Who founded ETIB? How can I contact you? You can also ask me to play ETIB Radio, find a podcast episode, show upcoming events, or find articles and directory listings.')

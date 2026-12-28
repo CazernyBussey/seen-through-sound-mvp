@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Speak to explore ETIB, listen to radio and podcasts, find articles and events, and connect with the community."><title>Talk to ETIB</title><link rel="stylesheet" href="/style.css?v=uncluttered1"><script defer src="/voice.js?v=ai-mic1"></script><script defer src="/speech-sdk.js?v=widget13"></script><script defer src="/managed-voice.js?v=ai-mic1"></script><script defer src="/app.js?v=uncluttered2"></script></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Speak to explore ETIB, listen to radio and podcasts, find articles and events, and connect with the community."><title>Talk to ETIB</title><link rel="stylesheet" href="/style.css?v=composer1"><script defer src="/voice.js?v=ai-mic1"></script><script defer src="/speech-sdk.js?v=widget13"></script><script defer src="/managed-voice.js?v=ai-mic1"></script><script defer src="/app.js?v=uncluttered2"></script></head><body>
 <a class="skip" href="#fallback-request">Skip to question</a>
 <header><div class="brand"><img src="https://eventhoughimblind.com/wp-content/uploads/2025/05/img_1077-1-1.png" alt=""><span>Even Though I’m Blind, Inc.</span></div><a class="return-link" href="https://eventhoughimblind.com/">Return to ETIB</a><button id="close" type="button" hidden>Close Talk to ETIB</button></header>
 <main id="main"><h1>Talk to ETIB</h1>
@@ -9,8 +9,10 @@
 <p id="voice-status" role="status" aria-live="polite" aria-atomic="true"></p>
 <form id="fallback-form" aria-label="Ask a question">
 <label for="fallback-request">Type a question</label>
+<div class="question-composer">
 <input id="fallback-request" type="text" enterkeyhint="send" maxlength="1000" autocomplete="off">
-<button type="submit" class="primary">Send question</button>
+<button type="submit" class="primary composer-send" aria-label="Send question">Send</button>
+</div>
 </form>
 <label><input type="checkbox" id="enhanced-ai" checked aria-describedby="ai-privacy"> Enhanced AI answers (turn off for verified basic answers)</label>
 <div class="preferences"><label><input type="checkbox" id="read-aloud" checked> Speak responses automatically</label><button type="button" id="silence">Stop spoken response</button></div>

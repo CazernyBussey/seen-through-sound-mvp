@@ -15,3 +15,9 @@ header{flex-wrap:wrap}.return-link{font-weight:650;display:inline-flex;align-ite
 
 #voice-status:empty{margin:0;padding:0;min-height:0}
 .preferences:empty{display:none}
+
+/* One integrated question composer; the submit control stays keyboard and screen-reader accessible. */
+#fallback-form .question-composer{display:flex;align-items:center;gap:.25rem;flex:1 1 100%;min-width:0;border:1px solid #8093ad;border-radius:.85rem;background:#07182a;padding:.25rem}
+#fallback-form .question-composer #fallback-request{flex:1 1 0;min-width:0;width:0;border:0;background:transparent;border-radius:.6rem;padding:.55rem .75rem;min-height:48px}
+#fallback-form .question-composer .composer-send{flex:0 0 auto;min-height:48px;min-width:64px;border-radius:.65rem;padding:.4rem .85rem}
+#fallback-form .question-composer :focus-visible{outline-offset:1px}
